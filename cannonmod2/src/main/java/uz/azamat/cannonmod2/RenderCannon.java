@@ -1,6 +1,7 @@
 package uz.azamat.cannonmod2;
 
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.entity.Render;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.util.ResourceLocation;
@@ -63,8 +64,17 @@ public class RenderCannon extends Render<EntityCannon> {
         Shapes.tube(0.5, 0.215, 0.57, 0.215, Shapes.BRASS);
         Shapes.tube(0.88, 0.23, 1.04, 0.23, Shapes.METAL);
         Shapes.tube(1.041, 0.12, 1.045, 0.12, Shapes.BLACK);
-        Shapes.box(-0.015, 0.25, -0.34, 0.015, 0.38, -0.31, Shapes.ROPE);
-        Shapes.box(-0.035, 0.37, -0.36, 0.035, 0.43, -0.29, Shapes.GLOW);
+        // touch hole with a brass pan, and the fuse cord
+        Shapes.box(-0.07, 0.235, -0.41, 0.07, 0.29, -0.27, Shapes.BRASS);
+        Shapes.box(-0.025, 0.29, -0.365, 0.025, 0.295, -0.315, Shapes.BLACK);
+        int fuse = cannon.getFuse();
+        double cord = fuse > 0 ? 0.17 * fuse / EntityCannon.FUSE_TICKS : 0.17;
+        Shapes.box(-0.012, 0.29, -0.352, 0.012, 0.29 + cord, -0.328, Shapes.ROPE);
+        if (fuse > 0) {
+            double flame = 0.035 + 0.02 * Math.abs(Math.sin((cannon.ticksExisted + partial) * 2.3));
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
+            Shapes.box(-flame, 0.29 + cord - flame, -0.34 - flame, flame, 0.29 + cord + flame, -0.34 + flame, Shapes.GLOW);
+        }
         // trunnions and rivets
         Shapes.box(-0.33, -0.05, -0.05, 0.33, 0.05, 0.05, Shapes.IRON);
         for (int i = 0; i < 8; i++) {

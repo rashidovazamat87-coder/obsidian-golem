@@ -41,6 +41,14 @@ public class EntityCannon extends Entity {
     /** Entity id of the towing horse, or -1. */
     private static final DataParameter<Integer> HORSE =
             EntityDataManager.createKey(EntityCannon.class, DataSerializers.VARINT);
+    private static final DataParameter<Integer> FUSE =
+            EntityDataManager.createKey(EntityCannon.class, DataSerializers.VARINT);
+    /** Exact barrel direction, so the shown target matches the shot. */
+    private static final DataParameter<Float> AIM_YAW =
+            EntityDataManager.createKey(EntityCannon.class, DataSerializers.FLOAT);
+    private static final DataParameter<Float> AIM_PITCH =
+            EntityDataManager.createKey(EntityCannon.class, DataSerializers.FLOAT);
+    static final int FUSE_TICKS = 40;
     private UUID horseId;
     /** Client only: distance rolled, for turning the wheels. */
     float rolled;
@@ -85,6 +93,9 @@ public class EntityCannon extends Entity {
         dataManager.register(SIZE, 0);
         dataManager.register(AIMER, -1);
         dataManager.register(HORSE, -1);
+        dataManager.register(FUSE, 0);
+        dataManager.register(AIM_YAW, 0.0F);
+        dataManager.register(AIM_PITCH, 0.0F);
     }
 
     @Override
@@ -97,6 +108,9 @@ public class EntityCannon extends Entity {
             recoil--;
         }
         if (world.isRemote) {
+            if (getFuse() > 0) {
+                burn();
+            }
             Entity horse = world.getEntityByID(getHorseId());
             if (horse != null) {
                 follow(horse);
@@ -123,16 +137,53 @@ public class EntityCannon extends Entity {
             motionY *= 0.98D;
         }
         updateAim();
+        dataManager.set(AIM_YAW, rotationYaw);
+        dataManager.set(AIM_PITCH, rotationPitch);
         if (cooldown > 0) {
             cooldown--;
         }
         if (fuse > 0) {
-            ((WorldServer) world).spawnParticle(EnumParticleTypes.SMOKE_NORMAL,
-                    posX, posY + height, posZ, 2, 0.05D, 0.05D, 0.05D, 0.0D);
-            if (--fuse == 0) {
+            dataManager.set(FUSE, --fuse);
+            if (fuse == 0) {
                 fire();
             }
         }
+    }
+
+    int getFuse() {
+        return dataManager.get(FUSE);
+    }
+
+    float getAimYaw() {
+        return dataManager.get(AIM_YAW);
+    }
+
+    float getAimPitch() {
+        return dataManager.get(AIM_PITCH);
+    }
+
+    /** World position of the touch hole on top of the breech. */
+    private Vec3d ventPosition() {
+        float scale = getCannonSize() == 0 ? 0.85F : getCannonSize() == 1 ? 1.0F : 1.45F;
+        double pitch = Math.toRadians(rotationPitch);
+        double up = 0.3D * Math.cos(pitch) + 0.34D * Math.sin(pitch);
+        double along = 0.3D * Math.sin(pitch) - 0.34D * Math.cos(pitch);
+        double yaw = Math.toRadians(rotationYaw);
+        return new Vec3d(posX - Math.sin(yaw) * along * scale, posY + (0.66D + up) * scale,
+                posZ + Math.cos(yaw) * along * scale);
+    }
+
+    /** Sparks, flame and a jet of smoke while the fuse burns. Client only. */
+    private void burn() {
+        Vec3d vent = ventPosition();
+        double left = getFuse() / (double) FUSE_TICKS;
+        double y = vent.y + 0.18D * left;
+        world.spawnParticle(EnumParticleTypes.FLAME, vent.x, y, vent.z, 0.0D, 0.01D, 0.0D);
+        for (int i = 0; i < 3; i++) {
+            world.spawnParticle(EnumParticleTypes.FIREWORKS_SPARK, vent.x, y, vent.z,
+                    (rand.nextDouble() - 0.5D) * 0.12D, rand.nextDouble() * 0.1D, (rand.nextDouble() - 0.5D) * 0.12D);
+        }
+        world.spawnParticle(EnumParticleTypes.SMOKE_NORMAL, vent.x, y, vent.z, 0.0D, 0.08D, 0.0D);
     }
 
     int getAimerId() {
@@ -187,7 +238,10 @@ public class EntityCannon extends Entity {
 
     private void light(EntityPlayer player) {
         gunner = player;
-        fuse = 20;
+        fuse = FUSE_TICKS;
+        dataManager.set(FUSE, fuse);
+        player.swingArm(EnumHand.MAIN_HAND);
+        world.playSound(null, posX, posY, posZ, SoundEvents.ITEM_FLINTANDSTEEL_USE, SoundCategory.BLOCKS, 1.0F, 1.0F);
         world.playSound(null, posX, posY, posZ, SoundEvents.ENTITY_TNT_PRIMED, SoundCategory.BLOCKS, 1.0F, 1.0F);
     }
 
@@ -212,7 +266,7 @@ public class EntityCannon extends Entity {
         shell.setShellSize(size);
         shell.setPosition(x, y, z);
         shell.setGunner(gunner);
-        shell.shoot(aim.x, aim.y, aim.z, SPEED[size], 0.5F);
+        shell.shoot(aim.x, aim.y, aim.z, SPEED[size], 0.0F);
         world.spawnEntity(shell);
 
         WorldServer server = (WorldServer) world;

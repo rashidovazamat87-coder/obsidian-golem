@@ -24,8 +24,8 @@ jobs:
         run: |
           cd mdk
           bash gradlew build --no-daemon
-          cp "$(ls build/libs/*.jar | grep -v sources | head -n 1)" ../CannonMod2-1.12.2.jar
+          cp "$(ls build/libs/*.jar | grep -v sources | head -n 1)" ../CannonMod-3.0.0.jar
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "cannonmod2-${{ github.run_number }}" CannonMod2-1.12.2.jar --title "CannonMod2 ${{ github.run_number }}" --notes "Forge 1.12.2"
+        run: gh release create "cannonmod2-${{ github.run_number }}" CannonMod-3.0.0.jar --title "CannonMod 3.0.0 build ${{ github.run_number }}" --notes "Forge 1.12.2"
