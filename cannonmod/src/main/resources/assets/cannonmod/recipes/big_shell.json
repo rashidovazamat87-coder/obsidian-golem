@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " S ",
+  "SGS",
+  " S "
+ ],
+ "key": {
+  "S": {
+   "item": "cannonmod:small_shell"
+  },
+  "G": {
+   "item": "minecraft:gunpowder"
+  }
+ },
+ "result": {
+  "item": "cannonmod:big_shell",
+  "count": 1
+ }
+}

@@ -1,0 +1,8 @@
+item.small_cannon.name=Small Cannon
+item.big_cannon.name=Big Cannon
+item.huge_cannon.name=Huge Cannon
+item.small_shell.name=Small Cannonball
+item.big_shell.name=Big Cannonball
+item.huge_shell.name=Huge Cannonball
+entity.cannon.name=Cannon
+entity.cannon_shell.name=Cannonball

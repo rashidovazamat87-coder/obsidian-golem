@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " S ",
+  "STS",
+  " S "
+ ],
+ "key": {
+  "S": {
+   "item": "cannonmod:big_shell"
+  },
+  "T": {
+   "item": "minecraft:tnt"
+  }
+ },
+ "result": {
+  "item": "cannonmod:huge_shell",
+  "count": 1
+ }
+}

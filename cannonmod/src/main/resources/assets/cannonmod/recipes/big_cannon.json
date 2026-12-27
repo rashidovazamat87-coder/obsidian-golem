@@ -1,0 +1,20 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  " B ",
+  "BCB",
+  " B "
+ ],
+ "key": {
+  "B": {
+   "item": "minecraft:iron_block"
+  },
+  "C": {
+   "item": "cannonmod:small_cannon"
+  }
+ },
+ "result": {
+  "item": "cannonmod:big_cannon",
+  "count": 1
+ }
+}
