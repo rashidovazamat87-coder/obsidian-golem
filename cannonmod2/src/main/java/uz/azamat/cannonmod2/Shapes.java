@@ -1,60 +1,80 @@
 package uz.azamat.cannonmod2;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 
-/** Flat-shaded coloured solids, so the cannons need no textures. */
+/** Textured, shaded solids. One set of HD materials is shared by all cannons. */
 final class Shapes {
+    static final ResourceLocation METAL = material("metal");
+    static final ResourceLocation IRON = material("iron");
+    static final ResourceLocation BRASS = material("brass");
+    static final ResourceLocation WOOD = material("wood");
+    static final ResourceLocation BLACK = material("black");
+    static final ResourceLocation ROPE = material("rope");
+    static final ResourceLocation GLOW = material("glow");
 
-    private static void vertex(BufferBuilder b, double x, double y, double z, int color, float shade) {
-        b.pos(x, y, z).color(
-                Math.min(1.0F, (color >> 16 & 255) / 255.0F * shade),
-                Math.min(1.0F, (color >> 8 & 255) / 255.0F * shade),
-                Math.min(1.0F, (color & 255) / 255.0F * shade), 1.0F).endVertex();
+    private static ResourceLocation material(String name) {
+        return new ResourceLocation(CannonMod.MODID, "textures/models/" + name + ".png");
+    }
+
+    private static void vertex(BufferBuilder b, double x, double y, double z, double u, double v, float shade) {
+        float s = Math.min(1.0F, shade);
+        b.pos(x, y, z).tex(u, v).color(s, s, s, 1.0F).endVertex();
+    }
+
+    private static BufferBuilder begin(ResourceLocation texture) {
+        Minecraft.getMinecraft().getTextureManager().bindTexture(texture);
+        BufferBuilder b = Tessellator.getInstance().getBuffer();
+        b.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+        return b;
     }
 
     /** Round tube along the Z axis, with end caps. */
-    static void tube(double z0, double r0, double z1, double r1, int color) {
-        int sides = 16;
-        Tessellator t = Tessellator.getInstance();
-        BufferBuilder b = t.getBuffer();
-        b.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+    static void tube(double z0, double r0, double z1, double r1, ResourceLocation texture) {
+        int sides = 32;
+        BufferBuilder b = begin(texture);
         for (int i = 0; i < sides; i++) {
             double a = Math.PI * 2 * i / sides;
             double c = Math.PI * 2 * (i + 1) / sides;
-            float shade = 0.85F + 0.35F * (float) Math.sin((a + c) / 2);
-            vertex(b, Math.cos(a) * r0, Math.sin(a) * r0, z0, color, shade);
-            vertex(b, Math.cos(c) * r0, Math.sin(c) * r0, z0, color, shade);
-            vertex(b, Math.cos(c) * r1, Math.sin(c) * r1, z1, color, shade);
-            vertex(b, Math.cos(a) * r1, Math.sin(a) * r1, z1, color, shade);
-            cap(b, z0, r0, a, c, color, 0.7F);
-            cap(b, z1, r1, a, c, color, 0.95F);
+            float sa = 0.68F + 0.32F * (float) Math.sin(a);
+            float sc = 0.68F + 0.32F * (float) Math.sin(c);
+            double u0 = 2.0D * i / sides;
+            double u1 = 2.0D * (i + 1) / sides;
+            vertex(b, Math.cos(a) * r0, Math.sin(a) * r0, z0, u0, z0, sa);
+            vertex(b, Math.cos(c) * r0, Math.sin(c) * r0, z0, u1, z0, sc);
+            vertex(b, Math.cos(c) * r1, Math.sin(c) * r1, z1, u1, z1, sc);
+            vertex(b, Math.cos(a) * r1, Math.sin(a) * r1, z1, u0, z1, sa);
+            cap(b, z0, r0, a, c, 0.6F);
+            cap(b, z1, r1, a, c, 0.85F);
         }
-        t.draw();
+        Tessellator.getInstance().draw();
     }
 
-    private static void cap(BufferBuilder b, double z, double r, double a, double c, int color, float shade) {
-        vertex(b, 0, 0, z, color, shade);
-        vertex(b, Math.cos(a) * r, Math.sin(a) * r, z, color, shade);
-        vertex(b, Math.cos(c) * r, Math.sin(c) * r, z, color, shade);
-        vertex(b, 0, 0, z, color, shade);
+    private static void cap(BufferBuilder b, double z, double r, double a, double c, float shade) {
+        vertex(b, 0, 0, z, 0.5, 0.5, shade);
+        vertex(b, Math.cos(a) * r, Math.sin(a) * r, z, 0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r, shade);
+        vertex(b, Math.cos(c) * r, Math.sin(c) * r, z, 0.5 + Math.cos(c) * r, 0.5 + Math.sin(c) * r, shade);
+        vertex(b, 0, 0, z, 0.5, 0.5, shade);
     }
 
-    static void box(double x0, double y0, double z0, double x1, double y1, double z1, int color) {
+    static void box(double x0, double y0, double z0, double x1, double y1, double z1, ResourceLocation texture) {
         double[][] p = {{x0, y0, z0}, {x1, y0, z0}, {x1, y1, z0}, {x0, y1, z0},
                 {x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}};
         int[][] faces = {{0, 1, 2, 3}, {4, 5, 6, 7}, {0, 4, 7, 3}, {1, 5, 6, 2}, {3, 2, 6, 7}, {0, 1, 5, 4}};
-        float[] shade = {0.8F, 0.9F, 0.7F, 0.75F, 1.1F, 0.55F};
-        Tessellator t = Tessellator.getInstance();
-        BufferBuilder b = t.getBuffer();
-        b.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        float[] shade = {0.75F, 0.82F, 0.65F, 0.7F, 1.0F, 0.5F};
+        BufferBuilder b = begin(texture);
         for (int f = 0; f < 6; f++) {
             for (int i : faces[f]) {
-                vertex(b, p[i][0], p[i][1], p[i][2], color, shade[f]);
+                // grain runs along the length of each part
+                double u = f < 2 ? p[i][0] : p[i][2];
+                double v = f < 2 || f > 3 ? (f < 2 ? p[i][1] : p[i][0]) : p[i][1];
+                vertex(b, p[i][0], p[i][1], p[i][2], u, v, shade[f]);
             }
         }
-        t.draw();
+        Tessellator.getInstance().draw();
     }
 }

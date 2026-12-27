@@ -21,7 +21,7 @@ public class RenderShell extends Render<EntityShell> {
         for (int i = 0; i < 8; i++) {
             double a = -Math.PI / 2 + Math.PI * i / 8;
             double b = -Math.PI / 2 + Math.PI * (i + 1) / 8;
-            Shapes.tube(Math.sin(a) * r, Math.cos(a) * r, Math.sin(b) * r, Math.cos(b) * r, 0x2A2A30);
+            Shapes.tube(Math.sin(a) * r, Math.cos(a) * r, Math.sin(b) * r, Math.cos(b) * r, Shapes.IRON);
         }
         GlStateManager.enableCull();
         GlStateManager.enableLighting();

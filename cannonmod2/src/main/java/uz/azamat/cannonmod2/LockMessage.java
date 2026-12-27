@@ -7,13 +7,13 @@ import net.minecraftforge.fml.common.network.simpleimpl.IMessage;
 import net.minecraftforge.fml.common.network.simpleimpl.IMessageHandler;
 import net.minecraftforge.fml.common.network.simpleimpl.MessageContext;
 
-public class FireMessage implements IMessage {
+public class LockMessage implements IMessage {
     private int cannonId;
 
-    public FireMessage() {
+    public LockMessage() {
     }
 
-    FireMessage(int cannonId) {
+    LockMessage(int cannonId) {
         this.cannonId = cannonId;
     }
 
@@ -27,14 +27,14 @@ public class FireMessage implements IMessage {
         cannonId = buf.readInt();
     }
 
-    public static class Handler implements IMessageHandler<FireMessage, IMessage> {
+    public static class Handler implements IMessageHandler<LockMessage, IMessage> {
         @Override
-        public IMessage onMessage(FireMessage message, MessageContext ctx) {
+        public IMessage onMessage(LockMessage message, MessageContext ctx) {
             EntityPlayerMP player = ctx.getServerHandler().player;
             player.getServerWorld().addScheduledTask(() -> {
                 Entity entity = player.world.getEntityByID(message.cannonId);
                 if (entity instanceof EntityCannon) {
-                    ((EntityCannon) entity).fireFromAim(player);
+                    ((EntityCannon) entity).lockAim(player);
                 }
             });
             return null;

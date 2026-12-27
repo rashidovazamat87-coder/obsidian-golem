@@ -9,7 +9,9 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.Vec3d;
-import net.minecraftforge.client.event.InputUpdateEvent;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import org.lwjgl.input.Keyboard;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -19,11 +21,9 @@ import org.lwjgl.opengl.GL11;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Jump-to-fire, the flight line with its red target, and the tow ropes. */
+/** The J key, the flight line with its red target, and the tow ropes. */
 @Mod.EventBusSubscriber(value = Side.CLIENT, modid = CannonMod.MODID)
 public class AimClient {
-    private static boolean jumpWasDown;
-
     private static EntityCannon aimedBy(EntityPlayer player) {
         for (EntityCannon cannon : player.world.getEntitiesWithinAABB(EntityCannon.class,
                 player.getEntityBoundingBox().grow(12.0D))) {
@@ -34,17 +34,20 @@ public class AimClient {
         return null;
     }
 
+    static final KeyBinding LOCK = new KeyBinding("Lock cannon aim", Keyboard.KEY_J, "CannonMod2");
+
     @SubscribeEvent
-    public static void input(InputUpdateEvent event) {
-        boolean down = event.getMovementInput().jump;
-        EntityCannon cannon = aimedBy(event.getEntityPlayer());
-        if (cannon != null) {
-            if (down && !jumpWasDown) {
-                CannonMod.network.sendToServer(new FireMessage(cannon.getEntityId()));
-            }
-            event.getMovementInput().jump = false;
+    public static void keys(TickEvent.ClientTickEvent event) {
+        EntityPlayer player = Minecraft.getMinecraft().player;
+        if (event.phase != TickEvent.Phase.END || player == null) {
+            return;
         }
-        jumpWasDown = down;
+        while (LOCK.isPressed()) {
+            EntityCannon cannon = aimedBy(player);
+            if (cannon != null) {
+                CannonMod.network.sendToServer(new LockMessage(cannon.getEntityId()));
+            }
+        }
     }
 
     @SubscribeEvent

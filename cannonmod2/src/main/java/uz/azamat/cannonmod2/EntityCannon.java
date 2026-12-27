@@ -176,18 +176,12 @@ public class EntityCannon extends Entity {
         rotationPitch = clampPitch(aimer.rotationPitch);
     }
 
-    /** Called when the aiming player presses jump. */
-    void fireFromAim(EntityPlayer player) {
-        if (getAimerId() != player.getEntityId() || fuse > 0) {
-            return;
-        }
-        if (!loaded) {
-            tell(player, "Avval yadro bilan o'qlang.");
-        } else if (cooldown > 0) {
-            tell(player, "Kuting: " + (cooldown / 20 + 1) + " s");
-        } else {
+    /** J key: keep the barrel where it points and leave aim mode. */
+    void lockAim(EntityPlayer player) {
+        if (getAimerId() == player.getEntityId()) {
             updateAim();
-            light(player);
+            dataManager.set(AIMER, -1);
+            tell(player, "Nishon qotirildi.");
         }
     }
 
@@ -262,25 +256,30 @@ public class EntityCannon extends Entity {
                 tell(player, "Nishon rejimi o'chdi.");
             } else {
                 dataManager.set(AIMER, player.getEntityId());
-                tell(player, "Nishon rejimi: mo'ljal oling, probel bilan oting.");
+                tell(player, "Nishon rejimi: mo'ljal oling, J bilan qotiring.");
             }
-        } else if (!loaded) {
-            if (stack.getItem() == CannonMod.SHELLS[size]) {
+        } else if (stack.getItem() == CannonMod.lighter) {
+            if (!loaded) {
+                tell(player, "Avval yadro bilan o'qlang.");
+            } else if (cooldown > 0) {
+                tell(player, "Kuting: " + (cooldown / 20 + 1) + " s");
+            } else {
+                updateAim();
+                light(player);
+            }
+        } else if (stack.getItem() == CannonMod.SHELLS[size]) {
+            if (loaded) {
+                tell(player, "Allaqachon o'qlangan. Yoqgich bilan yoqing.");
+            } else {
                 loaded = true;
                 if (!player.capabilities.isCreativeMode) {
                     stack.shrink(1);
                 }
                 world.playSound(null, posX, posY, posZ, SoundEvents.BLOCK_ANVIL_PLACE, SoundCategory.BLOCKS, 0.4F, 1.6F);
-                tell(player, "O'qlandi. Bo'sh qo'l bilan bosing.");
-            } else {
-                tell(player, "Shu o'lchamdagi yadro bilan o'qlang.");
+                tell(player, "O'qlandi. Yoqgich bilan yoqing.");
             }
-        } else if (cooldown > 0) {
-            tell(player, "Kuting: " + (cooldown / 20 + 1) + " s");
-        } else if (stack.isEmpty()) {
-            light(player);
         } else {
-            tell(player, "Otish uchun qo'lingiz bo'sh bo'lsin.");
+            tell(player, "O'qlash: mos yadro. Otish: yoqgich.");
         }
         return true;
     }
@@ -320,11 +319,9 @@ public class EntityCannon extends Entity {
         if (world.isRemote || isDead || !(hitter instanceof EntityPlayer) || source.isExplosion()) {
             return false;
         }
-        if (!((EntityPlayer) hitter).capabilities.isCreativeMode) {
-            dropItem(CannonMod.CANNONS[getCannonSize()], 1);
-            if (loaded) {
-                dropItem(CannonMod.SHELLS[getCannonSize()], 1);
-            }
+        dropItem(CannonMod.CANNONS[getCannonSize()], 1);
+        if (loaded) {
+            dropItem(CannonMod.SHELLS[getCannonSize()], 1);
         }
         setDead();
         return true;

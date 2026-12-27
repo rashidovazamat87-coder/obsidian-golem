@@ -6,3 +6,5 @@ item.big_shell.name=Big Cannonball
 item.huge_shell.name=Huge Cannonball
 entity.cannon.name=Cannon
 entity.cannon_shell.name=Cannonball
+item.cannon_lighter.name=Cannon Lighter
+key.cannonmod2=CannonMod2

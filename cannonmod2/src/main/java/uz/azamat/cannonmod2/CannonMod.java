@@ -21,11 +21,12 @@ public class CannonMod {
     static final Item[] SHELLS = new Item[3];
 
     static SimpleNetworkWrapper network;
+    static Item lighter;
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         network = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
-        network.registerMessage(FireMessage.Handler.class, FireMessage.class, 0, Side.SERVER);
+        network.registerMessage(LockMessage.Handler.class, LockMessage.class, 0, Side.SERVER);
     }
 
     @SubscribeEvent
@@ -38,6 +39,9 @@ public class CannonMod {
                     .setCreativeTab(net.minecraft.creativetab.CreativeTabs.COMBAT);
             event.getRegistry().registerAll(CANNONS[i], SHELLS[i]);
         }
+        lighter = new Item().setRegistryName(MODID, "cannon_lighter").setUnlocalizedName("cannon_lighter")
+                .setMaxStackSize(1).setCreativeTab(net.minecraft.creativetab.CreativeTabs.COMBAT);
+        event.getRegistry().register(lighter);
     }
 
     @SubscribeEvent
