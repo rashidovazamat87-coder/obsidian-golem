@@ -1,0 +1,23 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "ODO",
+  " C ",
+  "O O"
+ ],
+ "key": {
+  "O": {
+   "item": "minecraft:obsidian"
+  },
+  "D": {
+   "item": "minecraft:diamond_block"
+  },
+  "C": {
+   "item": "cannonmod2:big_cannon"
+  }
+ },
+ "result": {
+  "item": "cannonmod2:huge_cannon",
+  "count": 1
+ }
+}
