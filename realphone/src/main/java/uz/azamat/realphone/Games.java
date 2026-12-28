@@ -216,6 +216,253 @@ public class Games {
         }
     }
 
+    public static class Pong {
+        double x = 60, y = 60, vx = 1.6, vy = 2.0, youX = 50, botX = 50;
+        int you, bot;
+        private long last;
+
+        void move(int d, int w) { youX = Math.max(0, Math.min(w - 28, youX + d)); }
+
+        void update(int w, int h) {
+            long now = System.currentTimeMillis();
+            if (now - last < 30) return;
+            last = now;
+            x += vx;
+            y += vy;
+            if (x < 0 || x > w - 5) {
+                vx = -vx;
+                x = Math.max(0, Math.min(w - 5, x));
+            }
+            botX = Math.max(0, Math.min(w - 28, botX + Math.max(-1.3, Math.min(1.3, x - botX - 12))));
+            if (vy > 0 && y >= h - 12 && y <= h - 6 && x + 5 >= youX && x <= youX + 28) {
+                vy = -vy;
+                vx = (x - youX - 12) / 6.0;
+            }
+            if (vy < 0 && y <= 8 && y >= 2 && x + 5 >= botX && x <= botX + 28) vy = -vy;
+            if (y < -5 || y > h) {
+                if (y < 0) you++;
+                else bot++;
+                x = w / 2.0;
+                y = h / 2.0;
+                vy = y < 0 ? 2 : -vy;
+                vx = R.nextBoolean() ? 1.6 : -1.6;
+            }
+        }
+    }
+
+    public static class Mines {
+        final boolean[] mine = new boolean[64], open = new boolean[64], flag = new boolean[64];
+        boolean over, flagging;
+        private boolean placed;
+
+        int near(int i) {
+            int n = 0;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    int x = i % 8 + dx, y = i / 8 + dy;
+                    if (x >= 0 && x < 8 && y >= 0 && y < 8 && mine[y * 8 + x]) n++;
+                }
+            }
+            return n;
+        }
+
+        boolean won() {
+            for (int i = 0; i < 64; i++) if (!mine[i] && !open[i]) return false;
+            return true;
+        }
+
+        void tap(int i) {
+            if (over || open[i] || (placed && won())) return;
+            if (flagging) {
+                flag[i] = !flag[i];
+                return;
+            }
+            if (flag[i]) return;
+            if (!placed) { // the first tap is always safe
+                placed = true;
+                for (int n = 0; n < 10; ) {
+                    int k = R.nextInt(64);
+                    if (k != i && !mine[k]) {
+                        mine[k] = true;
+                        n++;
+                    }
+                }
+            }
+            if (mine[i]) {
+                over = true;
+                for (int k = 0; k < 64; k++) if (mine[k]) open[k] = true;
+                return;
+            }
+            flood(i);
+        }
+
+        private void flood(int i) {
+            if (open[i] || mine[i]) return;
+            open[i] = true;
+            if (near(i) != 0) return;
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dy = -1; dy <= 1; dy++) {
+                    int x = i % 8 + dx, y = i / 8 + dy;
+                    if (x >= 0 && x < 8 && y >= 0 && y < 8) flood(y * 8 + x);
+                }
+            }
+        }
+    }
+
+    public static class XO {
+        private static final int[][] LINES = {{0, 1, 2}, {3, 4, 5}, {6, 7, 8}, {0, 3, 6}, {1, 4, 7}, {2, 5, 8}, {0, 4, 8}, {2, 4, 6}};
+        final int[] b = new int[9];
+        String result = "";
+
+        void tap(int i) {
+            if (!result.isEmpty() || b[i] != 0) return;
+            b[i] = 1;
+            if (check()) return;
+            int k = finish(2);              // win
+            if (k < 0) k = finish(1);       // or block
+            if (k < 0 && b[4] == 0 && R.nextInt(4) > 0) k = 4;
+            while (k < 0 || b[k] != 0) k = R.nextInt(9);
+            b[k] = 2;
+            check();
+        }
+
+        private int finish(int who) {
+            for (int[] l : LINES) {
+                int n = 0, empty = -1;
+                for (int c : l) {
+                    if (b[c] == who) n++;
+                    else if (b[c] == 0) empty = c;
+                }
+                if (n == 2 && empty >= 0) return empty;
+            }
+            return -1;
+        }
+
+        private boolean check() {
+            for (int[] l : LINES) {
+                if (b[l[0]] != 0 && b[l[0]] == b[l[1]] && b[l[1]] == b[l[2]]) {
+                    result = b[l[0]] == 1 ? "Siz yutdingiz!" : "Telefon yutdi";
+                    return true;
+                }
+            }
+            for (int v : b) if (v == 0) return false;
+            result = "Durang";
+            return true;
+        }
+    }
+
+    public static class Memory {
+        final int[] cards = new int[16];
+        private final boolean[] found = new boolean[16];
+        private int a = -1, c = -1;
+        private long hideAt;
+        int tries;
+
+        Memory() {
+            for (int i = 0; i < 16; i++) cards[i] = i / 2;
+            for (int i = 15; i > 0; i--) {
+                int j = R.nextInt(i + 1), t = cards[i];
+                cards[i] = cards[j];
+                cards[j] = t;
+            }
+        }
+
+        boolean shown(int i) { return found[i] || i == a || i == c; }
+
+        boolean done() {
+            for (boolean f : found) if (!f) return false;
+            return true;
+        }
+
+        void tap(int i) {
+            if (shown(i) || c >= 0) return;
+            if (a < 0) {
+                a = i;
+                return;
+            }
+            c = i;
+            tries++;
+            if (cards[a] == cards[c]) {
+                found[a] = found[c] = true;
+                a = c = -1;
+            } else {
+                hideAt = System.currentTimeMillis() + 800;
+            }
+        }
+
+        void update() { if (c >= 0 && System.currentTimeMillis() > hideAt) a = c = -1; }
+    }
+
+    public static class Race {
+        int lane = 1, score;
+        double road;
+        boolean over;
+        final List<double[]> others = new ArrayList<>(); // {lane, y}
+        private long last;
+        private int wait;
+
+        void steer(int d) { if (!over) lane = Math.max(0, Math.min(2, lane + d)); }
+
+        void update(int h) {
+            long now = System.currentTimeMillis();
+            if (over || now - last < 33) return;
+            last = now;
+            double speed = 2.2 + Math.min(3, score * 0.1);
+            road += speed;
+            if (--wait <= 0) {
+                others.add(new double[]{R.nextInt(3), -20});
+                wait = Math.max(18, 40 - score);
+            }
+            for (int i = others.size() - 1; i >= 0; i--) {
+                double[] o = others.get(i);
+                o[1] += speed;
+                if ((int) o[0] == lane && o[1] + 20 > h - 24 && o[1] < h - 4) over = true;
+                if (o[1] > h - 4) {
+                    others.remove(i);
+                    score++;
+                }
+            }
+        }
+    }
+
+    public static class Space {
+        double x = 70;
+        int score;
+        boolean over;
+        final List<double[]> shots = new ArrayList<>(), rocks = new ArrayList<>();
+        private long last;
+        private int tick;
+
+        void move(int d, int w) { x = Math.max(8, Math.min(w - 8, x + d)); }
+
+        void update(int w, int h) {
+            long now = System.currentTimeMillis();
+            if (over || now - last < 33) return;
+            last = now;
+            tick++;
+            if (tick % 9 == 0) shots.add(new double[]{x, h - 20});
+            if (tick % Math.max(14, 34 - score / 3) == 0) rocks.add(new double[]{8 + R.nextInt(Math.max(1, w - 16)), 0});
+            for (double[] s : shots) s[1] -= 5;
+            shots.removeIf(s -> s[1] < 0);
+            for (int i = rocks.size() - 1; i >= 0; i--) {
+                double[] r = rocks.get(i);
+                r[1] += 1.2 + Math.min(2, score * 0.05);
+                if (r[1] > h - 10) {
+                    over = true;
+                    return;
+                }
+                for (int k = shots.size() - 1; k >= 0; k--) {
+                    if (Math.abs(shots.get(k)[0] - r[0]) < 8 && shots.get(k)[1] <= r[1] + 10) {
+                        shots.remove(k);
+                        rocks.remove(i);
+                        score++;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     /** White (positive) is the player, black (negative) the phone. No castling or en passant. */
     public static class Chess {
         final int[] b = new int[64]; // 1 pawn 2 knight 3 bishop 4 rook 5 queen 6 king

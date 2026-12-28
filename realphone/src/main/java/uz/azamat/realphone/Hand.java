@@ -158,7 +158,8 @@ public class Hand {
     private void screen(Model model, int sh, float t) {
         Minecraft mc = Minecraft.getMinecraft();
         NBTTagCompound st = ClientProxy.state, me = st.getCompoundTag("me");
-        if (t < 0.55F) { // still switched off
+        ItemStack held = mc.player.getHeldItemMainhand();
+        if (t < 0.55F || RealPhone.isOff(held) || RealPhone.battery(held) <= 0) { // screen off
             rect(0, 0, 100, sh, 0x050505, 0);
             return;
         }
@@ -194,7 +195,7 @@ public class Hand {
 
     private static int layer;
 
-    private static void rect(int x1, int y1, int x2, int y2, int rgb, int z) {
+    static void rect(int x1, int y1, int x2, int y2, int rgb, int z) {
         GlStateManager.disableTexture2D();
         Tessellator t = Tessellator.getInstance();
         BufferBuilder b = t.getBuffer();
@@ -208,7 +209,7 @@ public class Hand {
         GlStateManager.enableTexture2D();
     }
 
-    private static void icon(String name, int x, int y, int size) {
+    static void icon(String name, int x, int y, int size) {
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, 0, 0.3F);
         GlStateManager.color(1, 1, 1, 1);
@@ -217,7 +218,7 @@ public class Hand {
         GlStateManager.popMatrix();
     }
 
-    private static void label(String s, int y, int color) {
+    static void label(String s, int y, int color) {
         Minecraft mc = Minecraft.getMinecraft();
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, 0, 0.6F);
@@ -227,7 +228,7 @@ public class Hand {
     }
 
     /** A solid box; each face gets its own shade so the shape reads without lighting. */
-    private static void box(float x1, float y1, float z1, float x2, float y2, float z2, int rgb) {
+    static void box(float x1, float y1, float z1, float x2, float y2, float z2, int rgb) {
         GlStateManager.disableTexture2D();
         Tessellator t = Tessellator.getInstance();
         BufferBuilder b = t.getBuffer();

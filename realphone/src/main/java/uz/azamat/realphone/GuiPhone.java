@@ -69,7 +69,48 @@ public class GuiPhone extends GuiScreen {
     private int[] map;
     private long mapTime;
 
-    GuiPhone(Model m) { model = m; }
+    private long bootAt;
+
+    GuiPhone(Model m, boolean boot) {
+        model = m;
+        if (boot) bootAt = System.currentTimeMillis();
+    }
+
+    private String osName() {
+        switch (model) {
+            case KEYPAD: return "MineKey OS";
+            case BLUEMAGIC: return "BlueOS";
+            case NOVA: return "Nova UI";
+            case AIKU: return "aiOS";
+            case NOTE: case K90: return "Rubin OS";
+            default: return "Vivid OS";
+        }
+    }
+
+    /** Power-on screen: a turning ring in the phone's color, the OS name and a progress bar. */
+    private boolean drawBoot() {
+        long t = System.currentTimeMillis() - bootAt;
+        if (t > 3200) return false;
+        drawRect(sx, sy, sx + sw, sy + sh, 0xFF000000);
+        int cx = sx + sw / 2, cy = sy + sh / 2 - 30;
+        if (t < 700) return true;
+        for (int i = 0; i < 24; i++) {
+            double a = i * Math.PI / 12;
+            boolean lit = (i - t / 50 % 24 + 24) % 24 < 8;
+            int px = cx + (int) (Math.cos(a) * 24), py = cy + (int) (Math.sin(a) * 24);
+            drawRect(px - 2, py - 2, px + 2, py + 2, lit ? 0xFF000000 | model.color : 0xFF2A2A2A);
+        }
+        center(osName(), cy + 40, 0xFFFFFF);
+        if (model.smart()) center("Android " + model.android, cy + 52, 0x81C784);
+        drawRect(sx + 24, cy + 70, sx + sw - 24, cy + 73, 0xFF333333);
+        drawRect(sx + 24, cy + 70, sx + 24 + (int) ((sw - 48) * (t - 700) / 2500), cy + 73, 0xFFFFFFFF);
+        return true;
+    }
+
+    private void powerOff() {
+        Net.send("power", model.id);
+        mc.displayGuiScreen(null);
+    }
 
     @Override
     public void initGui() {
@@ -125,6 +166,12 @@ public class GuiPhone extends GuiScreen {
         if (a.equals("chess") && chess == null) chess = new Games.Chess();
         if (a.equals("g2048") && g2048 == null) g2048 = new Games.Game2048();
         if (a.equals("flappy")) flappy = new Games.Flappy();
+        if (a.equals("pong")) pong = new Games.Pong();
+        if (a.equals("mines")) mines = new Games.Mines();
+        if (a.equals("xo")) xo = new Games.XO();
+        if (a.equals("memory")) memory = new Games.Memory();
+        if (a.equals("race")) race = new Games.Race();
+        if (a.equals("space")) space = new Games.Space();
     }
 
     // ---------- drawing helpers ----------
@@ -231,6 +278,13 @@ public class GuiPhone extends GuiScreen {
         else drawRect(sx, sy, sx + sw, sy + sh, 0xFF2F4A2F);
         lookButtons(x - 58, y + h - 44);
         drawRect(x + w / 2 - 12, y + 4, x + w / 2 + 12, y + 6, 0xFF333333);
+
+        if (battery() <= 0) {
+            mc.displayGuiScreen(null);
+            return;
+        }
+        if (drawBoot()) return;
+        zone(x + w + 1, y + 40, 8, 30, this::powerOff); // side power button
 
         // status bar; tapping it opens the control center
         drawRect(sx, sy, sx + sw, sy + 11, 0xFF000000);
@@ -388,6 +442,13 @@ public class GuiPhone extends GuiScreen {
             case "stopwatch": stopwatch(y); break;
             case "g2048": game2048(y); break;
             case "flappy": flappy(y, bottom); break;
+            case "games": games(y, bottom); break;
+            case "pong": pong(y, bottom); break;
+            case "mines": mines(y); break;
+            case "xo": xo(y); break;
+            case "memory": pairs(y); break;
+            case "race": race(y, bottom); break;
+            case "space": space(y, bottom); break;
             default: open("home");
         }
     }
@@ -423,9 +484,7 @@ public class GuiPhone extends GuiScreen {
         apps.add(new String[]{"clock", "Soat"});
         apps.add(new String[]{"settings", "Sozlama"});
         if (!model.smart()) apps.add(new String[]{"snake", "Ilon"});
-        for (String[] g : GAMES) {
-            if (model.smart() && me().getBoolean("game_" + g[0])) apps.add(g);
-        }
+        if (model.smart()) apps.add(new String[]{"games", "O'yinlar"});
         int cols = model.smart() ? (apps.size() > 20 ? 5 : 4) : 3, cell = sw / cols;
         // shrink the rows when the game window is low (big GUI scale)
         int rows = (apps.size() + cols - 1) / cols, rowH = Math.min(37, (sy + sh - 15 - y) / rows);
@@ -764,10 +823,13 @@ public class GuiPhone extends GuiScreen {
     private void store(int y) {
         text("Play Mine", sx + 6, y + 2, 0x81C784);
         String[][] g = GAMES;
-        for (int i = 0; i < g.length; i++) {
+        int per = 5;
+        page = Math.min(page, (g.length - 1) / per);
+        pager(g.length, per, y + 15 + per * 26);
+        for (int i = page * per; i < Math.min(g.length, page * per + per); i++) {
             final String id = g[i][0];
             boolean has = me().getBoolean("game_" + id);
-            int yy = y + 15 + i * 26;
+            int yy = y + 15 + (i - page * per) * 26;
             row(id, g[i][1], has ? "o'rnatilgan" : "bepul", yy, has ? () -> open(id) : null);
             button(has ? "O'chirish" : "Yuklash", sx + sw - 54, yy + 4, 48, has ? 0x757575 : 0x2E7D32, () -> {
                 if (!has && !me().getBoolean("net")) ClientProxy.notifyUser("Yuklash uchun internet kerak");
@@ -999,7 +1061,7 @@ public class GuiPhone extends GuiScreen {
             icon("about", sx + sw / 2 - 16, y + 2, 32);
             center(model.title, y + 38, 0xFFFFFF);
             String[][] info = model.smart() ? new String[][]{
-                    {"Android", model.android}, {"RAM", model.ram + " GB"}, {"Xotira", model.rom + " GB"},
+                    {"Tizim", osName()}, {"Android", model.android}, {"RAM", model.ram + " GB"}, {"Xotira", model.rom + " GB"},
                     {"Batareya", model.mah + " mAh"}, {"Quvvat", battery() + "%"},
                     {"Nomer", me().getString("number")}, {"Operator", me().getString("op")}}
                     : new String[][]{{"Batareya", model.mah + " mAh"}, {"Quvvat", battery() + "%"}, {"Nomer", me().getString("number")}};
@@ -1021,10 +1083,151 @@ public class GuiPhone extends GuiScreen {
         }
         row("gallery", "Fon rasmi", "bosib almashtiring", y + 104, () -> Net.send("wall"));
         row("about", "Telefon haqida", model.title, y + 128, () -> sub = "about");
+        wide("\u23fb Telefonni o'chirish", y + 153, 0xC62828, this::powerOff);
     }
 
     private static final String[][] GAMES = {{"snake", "Ilon"}, {"tetris", "Tetris"}, {"chess", "Shaxmat"},
-            {"g2048", "2048"}, {"flappy", "Qushcha"}};
+            {"g2048", "2048"}, {"flappy", "Qushcha"}, {"pong", "Ping-pong"}, {"mines", "Minalar"},
+            {"xo", "X va O"}, {"memory", "Juftini top"}, {"race", "Poyga"}, {"space", "Koinot"}};
+
+    private Games.Pong pong;
+    private Games.Mines mines;
+    private Games.XO xo;
+    private Games.Memory memory;
+    private Games.Race race;
+    private Games.Space space;
+
+    private void games(int y, int bottom) {
+        List<String[]> mine = new ArrayList<>();
+        for (String[] g : GAMES) if (me().getBoolean("game_" + g[0])) mine.add(g);
+        if (mine.isEmpty()) center("O'yin yo'q", y + 40, 0x9AA4B2);
+        int cell = sw / 3;
+        for (int i = 0; i < mine.size(); i++) {
+            String id = mine.get(i)[0];
+            int bx = sx + (i % 3) * cell, by = y + 4 + (i / 3) * 37;
+            icon(id, bx + (cell - 24) / 2, by, 24);
+            String n = cut(mine.get(i)[1], cell + 8);
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(bx + cell / 2.0F, by + 26, 0);
+            GlStateManager.scale(0.75F, 0.75F, 1);
+            text(n, -fontRenderer.getStringWidth(n) / 2, 0, 0xFFFFFF);
+            GlStateManager.popMatrix();
+            zone(bx, by, cell, 35, () -> open(id));
+        }
+        wide("Play Mine", bottom - 15, 0x2E7D32, () -> open("store"));
+    }
+
+    private void leftRight(int y, Runnable left, Runnable right) {
+        button("\u25c0", sx + 8, y, sw / 2 - 12, 0x455A64, left);
+        button("\u25b6", sx + sw / 2 + 4, y, sw / 2 - 12, 0x455A64, right);
+    }
+
+    private void pong(int y, int bottom) {
+        int h = bottom - y - 30;
+        pong.update(sw, h);
+        text("Siz " + pong.you + " : " + pong.bot + " Telefon", sx + 5, y, 0xFFFFFF);
+        int top = y + 11;
+        drawRect(sx, top, sx + sw, top + h, 0xFF10131A);
+        drawRect(sx + (int) pong.botX, top + 3, sx + (int) pong.botX + 28, top + 7, 0xFFEF5350);
+        drawRect(sx + (int) pong.youX, top + h - 7, sx + (int) pong.youX + 28, top + h - 3, 0xFF42A5F5);
+        drawRect(sx + (int) pong.x, top + (int) pong.y, sx + (int) pong.x + 5, top + (int) pong.y + 5, 0xFFFFFFFF);
+        leftRight(bottom - 15, () -> pong.move(-14, sw), () -> pong.move(14, sw));
+    }
+
+    private void mines(int y) {
+        int c = sw / 8, x0 = sx + (sw - 8 * c) / 2;
+        center(mines.over ? "Portladi!" : mines.won() ? "Yutdingiz!" : mines.flagging ? "Bayroq rejimi" : "Minalar: 10", y, 0xFFFFFF);
+        for (int i = 0; i < 64; i++) {
+            final int k = i;
+            int px = x0 + (i % 8) * c, py = y + 11 + (i / 8) * c;
+            drawRect(px, py, px + c - 1, py + c - 1, mines.open[i] ? 0xFF37404F : 0xFF78909C);
+            String s = "";
+            if (mines.open[i] && mines.mine[i]) s = "\u00a7c*";
+            else if (mines.open[i] && mines.near(i) > 0) s = "" + mines.near(i);
+            else if (mines.flag[i]) s = "\u00a76F";
+            text(s, px + c / 2 - 3, py + c / 2 - 4, 0xFFFFFF);
+            zone(px, py, c, c, () -> mines.tap(k));
+        }
+        wide(mines.flagging ? "Ochish rejimi" : "Bayroq qo'yish", y + 14 + 8 * c, 0x455A64, () -> mines.flagging = !mines.flagging);
+        wide("Yangi o'yin", y + 30 + 8 * c, 0x2E7D32, () -> mines = new Games.Mines());
+    }
+
+    private void xo(int y) {
+        int c = (sw - 12) / 3, x0 = sx + (sw - 3 * c) / 2;
+        center(xo.result.isEmpty() ? "Siz: X" : xo.result, y, 0xFFFFFF);
+        for (int i = 0; i < 9; i++) {
+            final int k = i;
+            int px = x0 + (i % 3) * c, py = y + 13 + (i / 3) * c;
+            drawRect(px + 1, py + 1, px + c - 1, py + c - 1, 0xFF2A2F3A);
+            if (xo.b[i] != 0) {
+                String s = xo.b[i] == 1 ? "X" : "O";
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(px + c / 2.0F, py + c / 2.0F - 9, 0);
+                GlStateManager.scale(2.5F, 2.5F, 1);
+                text(s, -fontRenderer.getStringWidth(s) / 2, 0, xo.b[i] == 1 ? 0x42A5F5 : 0xEF5350);
+                GlStateManager.popMatrix();
+            }
+            zone(px, py, c, c, () -> xo.tap(k));
+        }
+        wide("Yangi o'yin", y + 18 + 3 * c, 0x2E7D32, () -> xo = new Games.XO());
+    }
+
+    private void pairs(int y) {
+        memory.update();
+        String[] icons = {"phone", "camera", "music", "maps", "clock", "bank", "weather", "gram"};
+        int c = (sw - 8) / 4, x0 = sx + (sw - 4 * c) / 2;
+        center(memory.done() ? "Barchasi topildi! " + memory.tries : "Urinish: " + memory.tries, y, 0xFFFFFF);
+        for (int i = 0; i < 16; i++) {
+            final int k = i;
+            int px = x0 + (i % 4) * c, py = y + 12 + (i / 4) * c;
+            drawRect(px + 1, py + 1, px + c - 1, py + c - 1, 0xFF3949AB);
+            if (memory.shown(i)) icon(icons[memory.cards[i]], px + 3, py + 3, c - 6);
+            zone(px, py, c, c, () -> memory.tap(k));
+        }
+        wide("Yangi o'yin", y + 16 + 4 * c, 0x2E7D32, () -> memory = new Games.Memory());
+    }
+
+    private void race(int y, int bottom) {
+        int h = bottom - y - 30, lane = (sw - 20) / 3;
+        race.update(h);
+        text("Hisob: " + race.score + (race.over ? "  Urildi!" : ""), sx + 5, y, 0xFFFFFF);
+        int top = y + 11;
+        drawRect(sx + 10, top, sx + sw - 10, top + h, 0xFF424242);
+        for (int k = 1; k < 3; k++) {
+            for (int d = (int) (race.road % 20) - 20; d < h; d += 20) {
+                drawRect(sx + 10 + k * lane, top + Math.max(0, d), sx + 12 + k * lane, top + Math.max(0, Math.min(h, d + 10)), 0xFFEEEEEE);
+            }
+        }
+        car(sx + 10 + race.lane * lane + lane / 2, top + h - 24, 0xFF1E88E5);
+        for (double[] o : race.others) if (o[1] >= 0 && o[1] < h - 20) car(sx + 10 + (int) o[0] * lane + lane / 2, top + (int) o[1], 0xFFE53935);
+        leftRight(bottom - 15, () -> race.steer(-1), () -> race.steer(1));
+        if (race.over) wide("Qayta", top + h / 2, 0x2E7D32, () -> race = new Games.Race());
+    }
+
+    private void car(int cx, int y, int color) {
+        drawRect(cx - 7, y, cx + 7, y + 20, color);
+        drawRect(cx - 5, y + 4, cx + 5, y + 9, 0xFFB3E5FC);
+        for (int dx : new int[]{-9, 7}) for (int dy : new int[]{2, 13}) drawRect(cx + dx, y + dy, cx + dx + 2, y + dy + 5, 0xFF000000);
+    }
+
+    private void space(int y, int bottom) {
+        int h = bottom - y - 30;
+        space.update(sw, h);
+        text("Hisob: " + space.score + (space.over ? "  Tugadi!" : ""), sx + 5, y, 0xFFFFFF);
+        int top = y + 11;
+        drawRect(sx, top, sx + sw, top + h, 0xFF050818);
+        for (int i = 0; i < 24; i++) {
+            int stx = sx + (i * 53) % sw, sty = top + (int) ((i * 37 + System.currentTimeMillis() / 40) % h);
+            drawRect(stx, sty, stx + 1, sty + 1, 0xFF8899BB);
+        }
+        int shipX = sx + (int) space.x;
+        drawRect(shipX - 8, top + h - 8, shipX + 8, top + h - 3, 0xFF42A5F5);
+        drawRect(shipX - 2, top + h - 15, shipX + 2, top + h - 8, 0xFFB3E5FC);
+        for (double[] s : space.shots) drawRect(sx + (int) s[0] - 1, top + (int) s[1], sx + (int) s[0] + 1, top + (int) s[1] + 6, 0xFFFFEB3B);
+        for (double[] r : space.rocks) drawRect(sx + (int) r[0] - 6, top + (int) r[1], sx + (int) r[0] + 6, top + (int) r[1] + 10, 0xFF8D6E63);
+        leftRight(bottom - 15, () -> space.move(-14, sw), () -> space.move(14, sw));
+        if (space.over) wide("Qayta", top + h / 2, 0x2E7D32, () -> space = new Games.Space());
+    }
 
     private void weather(int y) {
         BlockPos at = new BlockPos(mc.player);

@@ -121,7 +121,7 @@ public class Server {
         }
         out.setTag("lives", lives);
         out.setBoolean("streaming", LIVE.containsKey(name));
-        if (toast != null) out.setString("toast", toast);
+        if (toast != null && hasPhone(p)) out.setString("toast", toast);
         RealPhone.NET.sendTo(new Net.Sync(out), p);
     }
 
@@ -138,8 +138,31 @@ public class Server {
     }
 
     private static boolean hasPhone(EntityPlayerMP p) {
-        for (ItemStack s : p.inventory.mainInventory) if (s.getItem() instanceof RealPhone.PhoneItem) return true;
-        return p.getHeldItemOffhand().getItem() instanceof RealPhone.PhoneItem;
+        for (ItemStack s : p.inventory.mainInventory) if (works(s)) return true;
+        return works(p.getHeldItemOffhand());
+    }
+
+    private static boolean works(ItemStack s) {
+        return s.getItem() instanceof RealPhone.PhoneItem && !RealPhone.isOff(s) && RealPhone.battery(s) > 0;
+    }
+
+    private static void powerOff(EntityPlayerMP p, String modelId) {
+        List<ItemStack> all = new ArrayList<>();
+        all.add(p.getHeldItemMainhand());
+        all.add(p.getHeldItemOffhand());
+        all.addAll(p.inventory.mainInventory);
+        for (ItemStack s : all) {
+            if (works(s) && ((RealPhone.PhoneItem) s.getItem()).model.id.equals(modelId)) {
+                RealPhone.setOff(s, true);
+                p.inventoryContainer.detectAndSendChanges();
+                break;
+            }
+        }
+        if (!hasPhone(p)) {
+            hangup(p.getName());
+            stopLive(p.getName());
+            leave(p.getName());
+        }
     }
 
     private static int parse(String s, int min, int max) {
@@ -156,9 +179,14 @@ public class Server {
             paynet(p, a.length > 0 ? a[0].trim() : "");
             return;
         }
-        if (!hasPhone(p)) return;
         if (cmd.equals("equip")) {
             equip(p);
+            return;
+        }
+        if (!hasPhone(p)) return;
+        if (cmd.equals("power")) {
+            powerOff(p, a.length > 0 ? a[0] : "");
+            sync(p);
             return;
         }
         Data d = data();
@@ -577,6 +605,14 @@ public class Server {
     @SubscribeEvent
     public void tick(TickEvent.ServerTickEvent e) {
         if (e.phase != TickEvent.Phase.END || server() == null || ++ticks % 20 != 0) return;
+        // a phone that died or left the inventory ends its call and stream
+        for (EntityPlayerMP p : server().getPlayerList().getPlayers()) {
+            if (busy(p) && !hasPhone(p)) {
+                hangup(p.getName());
+                stopLive(p.getName());
+                leave(p.getName());
+            }
+        }
         // unanswered calls end after 30 s
         for (String n : new ArrayList<>(CALLS.keySet())) {
             Call c = CALLS.get(n);

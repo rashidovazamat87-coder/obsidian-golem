@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["SSS", "S S", "I X"], "key": {"S": {"item": "minecraft:string"}, "I": {"item": "minecraft:iron_ingot"}, "X": {"item": "minecraft:diamond"}}, "result": {"item": "realphone:cable_bluemagic"}}

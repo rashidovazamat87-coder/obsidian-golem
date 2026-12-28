@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["III", "IRI", "III"], "key": {"I": {"item": "minecraft:iron_nugget"}, "R": {"item": "minecraft:redstone"}}, "result": {"item": "realphone:socket"}}

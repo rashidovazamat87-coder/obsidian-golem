@@ -98,13 +98,15 @@ public class ClientProxy extends CommonProxy {
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new Hand());
         Hand.register();
+        ChargeRender.register();
     }
 
     @SubscribeEvent
     public void models(ModelRegistryEvent e) {
         for (RealPhone.PhoneItem p : RealPhone.PHONES) model(p);
         model(Item.getItemFromBlock(RealPhone.PAYNET));
-        model(Item.getItemFromBlock(RealPhone.CHARGER));
+        model(Item.getItemFromBlock(RealPhone.SOCKET));
+        for (Charging.Part part : RealPhone.PARTS) model(part);
     }
 
     private static void model(Item i) {
@@ -112,11 +114,11 @@ public class ClientProxy extends CommonProxy {
     }
 
     @Override
-    public void openPhone(Model m) {
+    public void openPhone(Model m, boolean boot) {
         maxPhotos = m.maxPhotos();
         photoW = m == Model.NOVA ? 480 : 320;
         photoH = m == Model.NOVA ? 270 : 180;
-        Minecraft.getMinecraft().displayGuiScreen(new GuiPhone(m));
+        Minecraft.getMinecraft().displayGuiScreen(new GuiPhone(m, boot));
     }
 
     @Override
