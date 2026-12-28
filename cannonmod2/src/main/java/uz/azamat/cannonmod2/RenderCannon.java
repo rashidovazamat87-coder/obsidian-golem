@@ -8,7 +8,7 @@ import net.minecraft.util.ResourceLocation;
 
 public class RenderCannon extends Render<EntityCannon> {
     /** How far each cannon jumps back, in blocks. */
-    private static final float[] KICK = {0.3F, 0.6F, 1.0F, 0.2F};
+    private static final float[] KICK = {0.3F, 0.6F, 1.0F, 0.35F};
     public RenderCannon(RenderManager manager) {
         super(manager);
         shadowSize = 0.6F;
@@ -149,7 +149,7 @@ public class RenderCannon extends Render<EntityCannon> {
             for (int i = 0; i < 8; i++) {
                 double a = -Math.PI / 2 + Math.PI * i / 8;
                 double b = -Math.PI / 2 + Math.PI * (i + 1) / 8;
-                Shapes.tube(Math.sin(a) * 0.19, Math.cos(a) * 0.19, Math.sin(b) * 0.19, Math.cos(b) * 0.19,
+                Shapes.tube(Math.sin(a) * 0.25, Math.cos(a) * 0.25, Math.sin(b) * 0.25, Math.cos(b) * 0.25,
                         Shapes.STONE);
             }
         }
@@ -160,11 +160,15 @@ public class RenderCannon extends Render<EntityCannon> {
         if (cannon.recoil == 0) {
             Shapes.box(-0.02, 0.62, -0.93, 0.02, 0.72, -0.62, Shapes.ROPE);
         }
-        if (cannon.getFuse() > 0) {
-            double flame = 0.05 + 0.03 * Math.abs(Math.sin((cannon.ticksExisted + partial) * 2.3));
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
-            Shapes.box(-flame, 0.7 - flame, -0.75 - flame, flame, 0.7 + flame, -0.75 + flame, Shapes.GLOW);
-        }
+        // the firing lever on the right side
+        float pull = cannon.getFuse() > 0 || cannon.recoil > 0 ? 40.0F : -30.0F;
+        Shapes.box(0.55, 0.5, -0.99, 0.75, 0.72, -0.85, Shapes.IRON);
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(0.7F, 0.61F, -0.92F);
+        GlStateManager.rotate(pull, 1.0F, 0.0F, 0.0F);
+        Shapes.box(-0.03, 0.0, -0.03, 0.03, 0.55, 0.03, Shapes.IRON);
+        Shapes.box(-0.055, 0.5, -0.055, 0.055, 0.66, 0.055, Shapes.BRASS);
+        GlStateManager.popMatrix();
     }
 
     private void wheel(float x, float turn) {

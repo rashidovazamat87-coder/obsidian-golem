@@ -13,6 +13,9 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.EnumParticleTypes;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.entity.EntityOtherPlayerMP;
+import net.minecraft.util.MovementInput;
+import net.minecraftforge.client.event.InputUpdateEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.lwjgl.input.Keyboard;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
@@ -24,12 +27,15 @@ import org.lwjgl.opengl.GL11;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The J key, the flight line with its red target, and the tow ropes. */
+/** Top-view aiming, the flight line with its red target, and the tow ropes. */
 @Mod.EventBusSubscriber(value = Side.CLIENT, modid = CannonMod.MODID)
 public class AimClient {
     private static EntityCannon aimedBy(EntityPlayer player) {
+        if (player.ticksExisted < ignoreUntil) {
+            return null;
+        }
         for (EntityCannon cannon : player.world.getEntitiesWithinAABB(EntityCannon.class,
-                player.getEntityBoundingBox().grow(12.0D))) {
+                player.getEntityBoundingBox().grow(16.0D))) {
             if (cannon.getAimerId() == player.getEntityId()) {
                 return cannon;
             }
@@ -38,18 +44,156 @@ public class AimClient {
     }
 
     static final KeyBinding LOCK = new KeyBinding("Lock cannon aim", Keyboard.KEY_J, "CannonMod2");
+    private static final double CAMERA_HEIGHT = 32.0D;
+    private static final double MAX_DISTANCE = 70.0D;
 
+    /* Top-view aiming state. */
+    private static EntityOtherPlayerMP camera;
+    private static int cannonId;
+    private static double targetX;
+    private static double targetZ;
+    private static float viewYaw;
+    private static float solvedYaw;
+    private static float solvedPitch;
+    private static double miss;
+    private static boolean changed;
+    private static boolean confirm;
+    private static boolean jumpWasDown = true;
+
+    /** The joystick moves the target instead of the player. */
     @SubscribeEvent
-    public static void keys(TickEvent.ClientTickEvent event) {
-        EntityPlayer player = Minecraft.getMinecraft().player;
-        if (event.phase != TickEvent.Phase.END || player == null) {
+    public static void input(InputUpdateEvent event) {
+        if (camera == null) {
             return;
         }
+        MovementInput move = event.getMovementInput();
+        double yaw = Math.toRadians(viewYaw);
+        double forward = Math.signum(move.moveForward) * Math.min(1.0F, Math.abs(move.moveForward));
+        double left = Math.signum(move.moveStrafe) * Math.min(1.0F, Math.abs(move.moveStrafe));
+        if (forward != 0 || left != 0) {
+            targetX += (-Math.sin(yaw) * forward + Math.cos(yaw) * left) * 0.6D;
+            targetZ += (Math.cos(yaw) * forward + Math.sin(yaw) * left) * 0.6D;
+            changed = true;
+        }
+        if (move.jump && !jumpWasDown) {
+            confirm = true;
+        }
+        jumpWasDown = move.jump;
+        move.moveForward = 0;
+        move.moveStrafe = 0;
+        move.jump = false;
+        move.sneak = false;
+    }
+
+    @SubscribeEvent
+    public static void tick(TickEvent.ClientTickEvent event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+        if (mc.player == null || mc.world == null) {
+            camera = null;
+            return;
+        }
+        boolean key = false;
         while (LOCK.isPressed()) {
-            EntityCannon cannon = aimedBy(player);
-            if (cannon != null) {
-                CannonMod.network.sendToServer(new LockMessage(cannon.getEntityId()));
-            }
+            key = true;
+        }
+        EntityCannon cannon = aimedBy(mc.player);
+        if (cannon == null || mc.player.isDead) {
+            stop(mc);
+            return;
+        }
+        if (camera == null || camera.world != mc.world || cannonId != cannon.getEntityId()) {
+            start(mc, cannon);
+        }
+        double dx = targetX - cannon.posX;
+        double dz = targetZ - cannon.posZ;
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        if (distance > MAX_DISTANCE) {
+            targetX = cannon.posX + dx * MAX_DISTANCE / distance;
+            targetZ = cannon.posZ + dz * MAX_DISTANCE / distance;
+        }
+        boolean done = key || confirm;
+        // solving is costly, so at most five times a second
+        if (done || (changed && mc.player.ticksExisted % 4 == 0)) {
+            solve(mc, cannon);
+            changed = false;
+            CannonMod.network.sendToServer(new AimMessage(cannonId, solvedYaw, solvedPitch, done));
+        }
+        place(mc);
+        confirm = false;
+        if (done) {
+            stop(mc);
+            // do not reopen the view before the server answers
+            ignoreUntil = mc.player.ticksExisted + 20;
+        }
+    }
+
+    private static int ignoreUntil;
+
+    private static void start(Minecraft mc, EntityCannon cannon) {
+        cannonId = cannon.getEntityId();
+        viewYaw = mc.player.rotationYaw;
+        Vec3d forward = Vec3d.fromPitchYaw(0.0F, viewYaw);
+        Path current = path(mc, cannon, cannon.getAimYaw(), cannon.getAimPitch());
+        targetX = current.hit != null ? current.hit.x : cannon.posX + forward.x * 20.0D;
+        targetZ = current.hit != null ? current.hit.z : cannon.posZ + forward.z * 20.0D;
+        solvedYaw = cannon.getAimYaw();
+        solvedPitch = cannon.getAimPitch();
+        camera = new EntityOtherPlayerMP(mc.world, mc.player.getGameProfile());
+        changed = true;
+        confirm = false;
+        jumpWasDown = true;
+        place(mc);
+        mc.setRenderViewEntity(camera);
+    }
+
+    private static void place(Minecraft mc) {
+        double y = mc.world.getHeight(MathHelper.floor(targetX), MathHelper.floor(targetZ))
+                + CAMERA_HEIGHT - camera.getEyeHeight();
+        camera.setLocationAndAngles(targetX, y, targetZ, viewYaw, 90.0F);
+        camera.prevPosX = camera.lastTickPosX = targetX;
+        camera.prevPosY = camera.lastTickPosY = y;
+        camera.prevPosZ = camera.lastTickPosZ = targetZ;
+        camera.prevRotationYaw = camera.rotationYawHead = camera.prevRotationYawHead = viewYaw;
+        camera.prevRotationPitch = 90.0F;
+    }
+
+    private static void stop(Minecraft mc) {
+        if (camera != null) {
+            camera = null;
+            mc.setRenderViewEntity(mc.player);
+        }
+    }
+
+    /** Finds the angle whose flight lands closest to the target: coarse first, then fine. */
+    private static void solve(Minecraft mc, EntityCannon cannon) {
+        solvedYaw = (float) Math.toDegrees(Math.atan2(-(targetX - cannon.posX), targetZ - cannon.posZ));
+        boolean catapult = cannon.getCannonSize() == EntityCannon.CATAPULT;
+        float low = catapult ? -70.0F : -50.0F;
+        float high = catapult ? -15.0F : 15.0F;
+        miss = Double.MAX_VALUE;
+        for (float p = high; p >= low; p -= 3.0F) {
+            attempt(mc, cannon, p);
+        }
+        float best = solvedPitch;
+        for (float p = Math.max(low, best - 3.0F); p <= Math.min(high, best + 3.0F); p += 0.4F) {
+            attempt(mc, cannon, p);
+        }
+    }
+
+    private static void attempt(Minecraft mc, EntityCannon cannon, float pitch) {
+        Path path = path(mc, cannon, solvedYaw, pitch);
+        if (path.hit == null) {
+            return;
+        }
+        double dx = path.hit.x - targetX;
+        double dz = path.hit.z - targetZ;
+        double error = Math.sqrt(dx * dx + dz * dz);
+        if (error < miss) {
+            miss = error;
+            solvedPitch = pitch;
         }
     }
 
@@ -72,7 +216,7 @@ public class AimClient {
         GL11.glLineWidth(4.0F);
 
         for (EntityCannon cannon : mc.world.getEntitiesWithinAABB(EntityCannon.class,
-                viewer.getEntityBoundingBox().grow(48.0D))) {
+                mc.player.getEntityBoundingBox().grow(48.0D))) {
             Entity horse = mc.world.getEntityByID(cannon.getHorseId());
             if (horse != null) {
                 List<Vec3d> rope = new ArrayList<>();
@@ -83,7 +227,7 @@ public class AimClient {
         }
 
         EntityCannon cannon = aimedBy(mc.player);
-        if (cannon != null) {
+        if (cannon != null && camera != null) {
             flight(mc, cannon);
         }
 
@@ -102,10 +246,7 @@ public class AimClient {
     }
 
     /** Repeats the movement of a thrown shell: move, then drag, then gravity. */
-    private static Path path(Minecraft mc, EntityCannon cannon) {
-        boolean aiming = cannon.getAimerId() == mc.player.getEntityId();
-        float yaw = aiming ? mc.player.rotationYaw : cannon.getAimYaw();
-        float pitch = aiming ? EntityCannon.clampPitch(cannon.getCannonSize(), mc.player.rotationPitch) : cannon.getAimPitch();
+    private static Path path(Minecraft mc, EntityCannon cannon, float yaw, float pitch) {
         int size = cannon.getCannonSize();
         Vec3d aim = Vec3d.fromPitchYaw(pitch, yaw);
         Vec3d pos = cannon.muzzle(aim);
@@ -132,12 +273,12 @@ public class AimClient {
 
     private static void flight(Minecraft mc, EntityCannon cannon) {
         int size = cannon.getCannonSize();
-        Path path = path(mc, cannon);
+        Path path = path(mc, cannon, solvedYaw, solvedPitch);
         lines(path.dashes, 0.95F, 0.55F, 0.15F);
         if (path.hit != null) {
             Vec3d hit = path.hit;
             GlStateManager.disableDepth();
-            double r = 0.6D + size * 0.4D;
+            double r = 0.6D + (size % 3) * 0.4D;
             List<Vec3d> mark = new ArrayList<>();
             for (int i = 0; i < 24; i++) {
                 double a = Math.PI * 2 * i / 24;
@@ -171,9 +312,9 @@ public class AimClient {
             return;
         }
         boolean aiming = cannon.getAimerId() == mc.player.getEntityId();
-        float yaw = aiming ? mc.player.rotationYaw : cannon.getAimYaw();
-        float pitch = aiming ? EntityCannon.clampPitch(cannon.getCannonSize(), mc.player.rotationPitch) : cannon.getAimPitch();
-        Path path = path(mc, cannon);
+        float yaw = aiming ? solvedYaw : cannon.getAimYaw();
+        float pitch = aiming ? solvedPitch : cannon.getAimPitch();
+        Path path = path(mc, cannon, yaw, pitch);
         List<String> text = new ArrayList<>();
         text.add(String.format("Burchak: %.1f\u00B0   Yo'nalish: %.0f\u00B0", -pitch, ((yaw % 360) + 360) % 360));
         text.add(String.format("Eng baland nuqta: %.0f blok", path.top - path.start.y));
@@ -187,6 +328,12 @@ public class AimClient {
             text.add(String.format("Masofa: %.0f blok   Balandlik farqi: %+.0f",
                     Math.sqrt(dx * dx + dz * dz), path.hit.y - cannon.posY));
             text.add(String.format("Uchish vaqti: %.1f s", path.ticks / 20.0F));
+        }
+        if (aiming) {
+            text.add("Joystik: nishonni surish | Sakrash yoki J: tasdiqlash");
+            if (miss > 3.0D) {
+                text.add("Bu joyga yetmaydi (juda uzoq, yaqin yoki to'siq bor)");
+            }
         }
         for (int i = 0; i < text.size(); i++) {
             mc.fontRenderer.drawStringWithShadow(text.get(i), 4, 30 + i * 11, 0xFFE08A);

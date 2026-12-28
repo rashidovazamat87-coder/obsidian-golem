@@ -29,10 +29,10 @@ import java.util.UUID;
 public class EntityCannon extends Entity {
     private static final DataParameter<Integer> SIZE =
             EntityDataManager.createKey(EntityCannon.class, DataSerializers.VARINT);
-    static final float[] WIDTH = {1.3F, 1.8F, 2.2F, 1.8F};
-    static final float[] HEIGHT = {1.0F, 1.45F, 1.7F, 1.5F};
+    static final float[] WIDTH = {1.3F, 1.8F, 2.2F, 3.4F};
+    static final float[] HEIGHT = {1.0F, 1.45F, 1.7F, 3.2F};
     static final int[] RELOAD = {60, 80, 160, 100};
-    static final float[] SPEED = {2.0F, 2.4F, 3.4F, 1.5F};
+    static final float[] SPEED = {2.0F, 2.4F, 3.4F, 1.8F};
     static final int RECOIL_TICKS = 30;
 
     /** Entity id of the aiming player, or -1. */
@@ -49,7 +49,8 @@ public class EntityCannon extends Entity {
     private static final DataParameter<Float> AIM_PITCH =
             EntityDataManager.createKey(EntityCannon.class, DataSerializers.FLOAT);
     static final int FUSE_TICKS = 40;
-    static final float[] SCALE = {0.85F, 1.2F, 1.45F, 1.0F};
+    static final int LEVER_TICKS = 8;
+    static final float[] SCALE = {0.85F, 1.2F, 1.45F, 2.2F};
     static final int CATAPULT = 3;
     private static final DataParameter<Boolean> LOADED =
             EntityDataManager.createKey(EntityCannon.class, DataSerializers.BOOLEAN);
@@ -116,7 +117,7 @@ public class EntityCannon extends Entity {
             recoil--;
         }
         if (world.isRemote) {
-            if (getFuse() > 0) {
+            if (getFuse() > 0 && getCannonSize() != CATAPULT) {
                 burn();
             }
             Entity horse = world.getEntityByID(getHorseId());
@@ -220,7 +221,7 @@ public class EntityCannon extends Entity {
     /** Where the shot appears. Also used to predict the flight. */
     Vec3d muzzle(Vec3d aim) {
         if (getCannonSize() == CATAPULT) {
-            return new Vec3d(posX + aim.x * 0.6D, posY + 2.3D, posZ + aim.z * 0.6D);
+            return new Vec3d(posX + aim.x * 1.6D, posY + 4.8D, posZ + aim.z * 1.6D);
         }
         double reach = width / 2.0D + 0.8D;
         return new Vec3d(posX + aim.x * reach, posY + height * 0.7D + aim.y * reach, posZ + aim.z * reach);
@@ -247,18 +248,21 @@ public class EntityCannon extends Entity {
             return;
         }
         Entity aimer = world.getEntityByID(getAimerId());
-        if (!(aimer instanceof EntityPlayer) || aimer.isDead || getDistance(aimer) > 8.0F) {
+        if (!(aimer instanceof EntityPlayer) || aimer.isDead || getDistance(aimer) > 12.0F) {
             dataManager.set(AIMER, -1);
             return;
         }
-        rotationYaw = aimer.rotationYaw;
-        rotationPitch = clampPitch(getCannonSize(), aimer.rotationPitch);
     }
 
-    /** J key: keep the barrel where it points and leave aim mode. */
-    void lockAim(EntityPlayer player) {
-        if (getAimerId() == player.getEntityId()) {
-            updateAim();
+    /** Angles worked out by the aiming player's game from the target on the ground. */
+    void aim(EntityPlayer player, float yaw, float pitch, boolean lock) {
+        if (getAimerId() != player.getEntityId() || fuse > 0 || Float.isNaN(yaw) || Float.isNaN(pitch)) {
+            return;
+        }
+        rotationYaw = MathHelper.wrapDegrees(yaw);
+        rotationPitch = getCannonSize() == CATAPULT ? MathHelper.clamp(pitch, -70.0F, -15.0F)
+                : MathHelper.clamp(pitch, -50.0F, 15.0F);
+        if (lock) {
             dataManager.set(AIMER, -1);
             tell(player, "Nishon qotirildi.");
         }
@@ -266,11 +270,16 @@ public class EntityCannon extends Entity {
 
     private void light(EntityPlayer player) {
         gunner = player;
-        fuse = FUSE_TICKS;
+        boolean catapult = getCannonSize() == CATAPULT;
+        fuse = catapult ? LEVER_TICKS : FUSE_TICKS;
         dataManager.set(FUSE, fuse);
         player.swingArm(EnumHand.MAIN_HAND);
-        world.playSound(null, posX, posY, posZ, SoundEvents.ITEM_FLINTANDSTEEL_USE, SoundCategory.BLOCKS, 1.0F, 1.0F);
-        world.playSound(null, posX, posY, posZ, SoundEvents.ENTITY_TNT_PRIMED, SoundCategory.BLOCKS, 1.0F, 1.0F);
+        if (catapult) {
+            world.playSound(null, posX, posY, posZ, SoundEvents.BLOCK_LEVER_CLICK, SoundCategory.BLOCKS, 1.5F, 0.6F);
+        } else {
+            world.playSound(null, posX, posY, posZ, SoundEvents.ITEM_FLINTANDSTEEL_USE, SoundCategory.BLOCKS, 1.0F, 1.0F);
+            world.playSound(null, posX, posY, posZ, SoundEvents.ENTITY_TNT_PRIMED, SoundCategory.BLOCKS, 1.0F, 1.0F);
+        }
     }
 
     @Override
@@ -343,9 +352,17 @@ public class EntityCannon extends Entity {
                 tell(player, "Nishon rejimi o'chdi.");
             } else {
                 dataManager.set(AIMER, player.getEntityId());
-                tell(player, "Nishon rejimi: mo'ljal oling, J bilan qotiring.");
+                tell(player, "Nishonni joystik bilan suring, sakrash yoki J bilan tasdiqlang.");
             }
-        } else if (stack.getItem() == CannonMod.lighter) {
+        } else if (size == CATAPULT && stack.isEmpty()) {
+            if (!loaded) {
+                tell(player, "Avval tosh bilan o'qlang.");
+            } else if (cooldown > 0) {
+                tell(player, "Kuting: " + (cooldown / 20 + 1) + " s");
+            } else {
+                light(player);
+            }
+        } else if (size != CATAPULT && stack.getItem() == CannonMod.lighter) {
             if (!loaded) {
                 tell(player, "Avval yadro bilan o'qlang.");
             } else if (cooldown > 0) {
@@ -356,17 +373,17 @@ public class EntityCannon extends Entity {
             }
         } else if (stack.getItem() == CannonMod.SHELLS[size]) {
             if (loaded) {
-                tell(player, "Allaqachon o'qlangan. Yoqgich bilan yoqing.");
+                tell(player, "Allaqachon o'qlangan.");
             } else {
                 loaded = true;
                 if (!player.capabilities.isCreativeMode) {
                     stack.shrink(1);
                 }
                 world.playSound(null, posX, posY, posZ, SoundEvents.BLOCK_ANVIL_PLACE, SoundCategory.BLOCKS, 0.4F, 1.6F);
-                tell(player, "O'qlandi. Yoqgich bilan yoqing.");
+                tell(player, size == CATAPULT ? "O'qlandi. Bo'sh qo'l bilan richagni torting." : "O'qlandi. Yoqgich bilan yoqing.");
             }
         } else {
-            tell(player, "O'qlash: mos yadro. Otish: yoqgich.");
+            tell(player, size == CATAPULT ? "O'qlash: tosh. Otish: bo'sh qo'l." : "O'qlash: mos yadro. Otish: yoqgich.");
         }
         return true;
     }

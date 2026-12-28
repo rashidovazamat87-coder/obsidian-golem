@@ -13,7 +13,7 @@ public class RenderShell extends Render<EntityShell> {
     @Override
     public void doRender(EntityShell shell, double x, double y, double z, float yaw, float partial) {
         boolean stone = shell.getShellSize() == EntityCannon.CATAPULT;
-        double r = stone ? 0.3 : 0.14 + shell.getShellSize() * 0.09;
+        double r = stone ? 0.55 : 0.14 + shell.getShellSize() * 0.09;
         GlStateManager.pushMatrix();
         GlStateManager.translate(x, y + 0.2, z);
         GlStateManager.disableTexture2D();

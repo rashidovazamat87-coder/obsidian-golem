@@ -14,7 +14,7 @@ import net.minecraft.world.World;
 public class EntityShell extends EntityThrowable {
     private static final DataParameter<Integer> SIZE =
             EntityDataManager.createKey(EntityShell.class, DataSerializers.VARINT);
-    private static final float[] POWER = {3.0F, 4.0F, 7.0F, 2.5F};
+    private static final float[] POWER = {3.0F, 4.0F, 7.0F, 3.5F};
 
     public EntityShell(World world) {
         super(world);

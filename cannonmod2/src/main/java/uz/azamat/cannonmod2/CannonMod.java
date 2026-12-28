@@ -12,7 +12,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.EntityEntry;
 import net.minecraftforge.fml.common.registry.EntityEntryBuilder;
 
-@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.1", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.2", acceptedMinecraftVersions = "[1.12.2]")
 @Mod.EventBusSubscriber(modid = CannonMod.MODID)
 public class CannonMod {
     public static final String MODID = "cannonmod2";
@@ -26,7 +26,7 @@ public class CannonMod {
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
         network = NetworkRegistry.INSTANCE.newSimpleChannel(MODID);
-        network.registerMessage(LockMessage.Handler.class, LockMessage.class, 0, Side.SERVER);
+        network.registerMessage(AimMessage.Handler.class, AimMessage.class, 0, Side.SERVER);
     }
 
     @SubscribeEvent
