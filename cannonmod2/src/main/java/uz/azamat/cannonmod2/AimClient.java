@@ -105,12 +105,10 @@ public class AimClient {
     private static Path path(Minecraft mc, EntityCannon cannon) {
         boolean aiming = cannon.getAimerId() == mc.player.getEntityId();
         float yaw = aiming ? mc.player.rotationYaw : cannon.getAimYaw();
-        float pitch = aiming ? EntityCannon.clampPitch(mc.player.rotationPitch) : cannon.getAimPitch();
+        float pitch = aiming ? EntityCannon.clampPitch(cannon.getCannonSize(), mc.player.rotationPitch) : cannon.getAimPitch();
         int size = cannon.getCannonSize();
         Vec3d aim = Vec3d.fromPitchYaw(pitch, yaw);
-        double reach = cannon.width / 2.0D + 0.8D;
-        Vec3d pos = cannon.getPositionVector()
-                .addVector(0.0D, cannon.height * 0.7D, 0.0D).add(aim.scale(reach));
+        Vec3d pos = cannon.muzzle(aim);
         Vec3d speed = aim.scale(EntityCannon.SPEED[size]);
         Path path = new Path();
         path.start = pos;
@@ -174,7 +172,7 @@ public class AimClient {
         }
         boolean aiming = cannon.getAimerId() == mc.player.getEntityId();
         float yaw = aiming ? mc.player.rotationYaw : cannon.getAimYaw();
-        float pitch = aiming ? EntityCannon.clampPitch(mc.player.rotationPitch) : cannon.getAimPitch();
+        float pitch = aiming ? EntityCannon.clampPitch(cannon.getCannonSize(), mc.player.rotationPitch) : cannon.getAimPitch();
         Path path = path(mc, cannon);
         List<String> text = new ArrayList<>();
         text.add(String.format("Burchak: %.1f\u00B0   Yo'nalish: %.0f\u00B0", -pitch, ((yaw % 360) + 360) % 360));

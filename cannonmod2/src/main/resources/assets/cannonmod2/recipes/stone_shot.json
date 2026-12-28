@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["CCC", "CGC", "CCC"], "key": {"C": {"item": "minecraft:cobblestone"}, "G": {"item": "minecraft:gunpowder"}}, "result": {"item": "cannonmod2:stone_shot", "count": 4}}

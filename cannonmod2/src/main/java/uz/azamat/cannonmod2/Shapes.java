@@ -16,6 +16,7 @@ final class Shapes {
     static final ResourceLocation BLACK = material("black");
     static final ResourceLocation ROPE = material("rope");
     static final ResourceLocation GLOW = material("glow");
+    static final ResourceLocation STONE = material("stone");
 
     private static ResourceLocation material(String name) {
         return new ResourceLocation(CannonMod.MODID, "textures/models/" + name + ".png");

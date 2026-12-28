@@ -12,13 +12,13 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.EntityEntry;
 import net.minecraftforge.fml.common.registry.EntityEntryBuilder;
 
-@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.0", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.1", acceptedMinecraftVersions = "[1.12.2]")
 @Mod.EventBusSubscriber(modid = CannonMod.MODID)
 public class CannonMod {
     public static final String MODID = "cannonmod2";
     static final String[] SIZES = {"field", "big", "huge"};
-    static final Item[] CANNONS = new Item[3];
-    static final Item[] SHELLS = new Item[3];
+    static final Item[] CANNONS = new Item[4];
+    static final Item[] SHELLS = new Item[4];
 
     static SimpleNetworkWrapper network;
     static Item lighter;
@@ -31,11 +31,13 @@ public class CannonMod {
 
     @SubscribeEvent
     public static void items(RegistryEvent.Register<Item> event) {
-        for (int i = 0; i < 3; i++) {
-            CANNONS[i] = new ItemCannon(i).setRegistryName(MODID, SIZES[i] + "_cannon")
-                    .setUnlocalizedName(SIZES[i] + "_cannon");
-            SHELLS[i] = new Item().setRegistryName(MODID, SIZES[i] + "_shell")
-                    .setUnlocalizedName(SIZES[i] + "_shell")
+        for (int i = 0; i < 4; i++) {
+            String cannon = i == 3 ? "catapult" : SIZES[i] + "_cannon";
+            String shot = i == 3 ? "stone_shot" : SIZES[i] + "_shell";
+            CANNONS[i] = new ItemCannon(i).setRegistryName(MODID, cannon)
+                    .setUnlocalizedName(cannon);
+            SHELLS[i] = new Item().setRegistryName(MODID, shot)
+                    .setUnlocalizedName(shot)
                     .setCreativeTab(net.minecraft.creativetab.CreativeTabs.COMBAT);
             event.getRegistry().registerAll(CANNONS[i], SHELLS[i]);
         }

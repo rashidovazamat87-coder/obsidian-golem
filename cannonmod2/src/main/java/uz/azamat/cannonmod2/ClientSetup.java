@@ -17,7 +17,7 @@ public class ClientSetup {
 
     @SubscribeEvent
     public static void models(ModelRegistryEvent event) {
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             model(CannonMod.CANNONS[i]);
             model(CannonMod.SHELLS[i]);
         }
@@ -45,7 +45,7 @@ public class ClientSetup {
             int t = EntityCannon.RECOIL_TICKS - cannon.recoil;
             if (cannon.recoil > 0 && t < 12) {
                 float near = Math.max(0.0F, 1.0F - viewer.getDistance(cannon) / 16.0F);
-                power = Math.max(power, (cannon.getCannonSize() + 1) * 1.5F * near * (1.0F - t / 12.0F));
+                power = Math.max(power, (cannon.getCannonSize() % 3 + 1) * 1.5F * near * (1.0F - t / 12.0F));
             }
         }
         if (power > 0.0F) {

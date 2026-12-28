@@ -12,7 +12,8 @@ public class RenderShell extends Render<EntityShell> {
 
     @Override
     public void doRender(EntityShell shell, double x, double y, double z, float yaw, float partial) {
-        double r = 0.14 + shell.getShellSize() * 0.09;
+        boolean stone = shell.getShellSize() == EntityCannon.CATAPULT;
+        double r = stone ? 0.3 : 0.14 + shell.getShellSize() * 0.09;
         GlStateManager.pushMatrix();
         GlStateManager.translate(x, y + 0.2, z);
         GlStateManager.disableTexture2D();
@@ -21,7 +22,7 @@ public class RenderShell extends Render<EntityShell> {
         for (int i = 0; i < 8; i++) {
             double a = -Math.PI / 2 + Math.PI * i / 8;
             double b = -Math.PI / 2 + Math.PI * (i + 1) / 8;
-            Shapes.tube(Math.sin(a) * r, Math.cos(a) * r, Math.sin(b) * r, Math.cos(b) * r, Shapes.IRON);
+            Shapes.tube(Math.sin(a) * r, Math.cos(a) * r, Math.sin(b) * r, Math.cos(b) * r, stone ? Shapes.STONE : Shapes.IRON);
         }
         GlStateManager.enableCull();
         GlStateManager.enableLighting();

@@ -8,3 +8,5 @@ entity.cannon.name=Cannon
 entity.cannon_shell.name=Cannonball
 item.cannon_lighter.name=Cannon Lighter
 key.cannonmod2=CannonMod2
+item.catapult.name=Catapult
+item.stone_shot.name=Catapult Stone

@@ -29,10 +29,10 @@ import java.util.UUID;
 public class EntityCannon extends Entity {
     private static final DataParameter<Integer> SIZE =
             EntityDataManager.createKey(EntityCannon.class, DataSerializers.VARINT);
-    static final float[] WIDTH = {1.3F, 1.5F, 2.2F};
-    static final float[] HEIGHT = {1.0F, 1.2F, 1.7F};
-    static final int[] RELOAD = {60, 80, 160};
-    static final float[] SPEED = {2.0F, 2.4F, 3.4F};
+    static final float[] WIDTH = {1.3F, 1.8F, 2.2F, 1.8F};
+    static final float[] HEIGHT = {1.0F, 1.45F, 1.7F, 1.5F};
+    static final int[] RELOAD = {60, 80, 160, 100};
+    static final float[] SPEED = {2.0F, 2.4F, 3.4F, 1.5F};
     static final int RECOIL_TICKS = 30;
 
     /** Entity id of the aiming player, or -1. */
@@ -49,6 +49,10 @@ public class EntityCannon extends Entity {
     private static final DataParameter<Float> AIM_PITCH =
             EntityDataManager.createKey(EntityCannon.class, DataSerializers.FLOAT);
     static final int FUSE_TICKS = 40;
+    static final float[] SCALE = {0.85F, 1.2F, 1.45F, 1.0F};
+    static final int CATAPULT = 3;
+    private static final DataParameter<Boolean> LOADED =
+            EntityDataManager.createKey(EntityCannon.class, DataSerializers.BOOLEAN);
     private UUID horseId;
     /** Client only: distance rolled, for turning the wheels. */
     float rolled;
@@ -67,11 +71,14 @@ public class EntityCannon extends Entity {
     }
 
     int getCannonSize() {
-        return MathHelper.clamp(dataManager.get(SIZE), 0, 2);
+        return MathHelper.clamp(dataManager.get(SIZE), 0, 3);
     }
 
     void setCannonSize(int size) {
         dataManager.set(SIZE, size);
+        if (size == CATAPULT) {
+            rotationPitch = -40.0F;
+        }
         resize();
     }
 
@@ -94,6 +101,7 @@ public class EntityCannon extends Entity {
         dataManager.register(AIMER, -1);
         dataManager.register(HORSE, -1);
         dataManager.register(FUSE, 0);
+        dataManager.register(LOADED, false);
         dataManager.register(AIM_YAW, 0.0F);
         dataManager.register(AIM_PITCH, 0.0F);
     }
@@ -137,6 +145,7 @@ public class EntityCannon extends Entity {
             motionY *= 0.98D;
         }
         updateAim();
+        dataManager.set(LOADED, loaded);
         dataManager.set(AIM_YAW, rotationYaw);
         dataManager.set(AIM_PITCH, rotationPitch);
         if (cooldown > 0) {
@@ -164,7 +173,11 @@ public class EntityCannon extends Entity {
 
     /** World position of the touch hole on top of the breech. */
     private Vec3d ventPosition() {
-        float scale = getCannonSize() == 0 ? 0.85F : getCannonSize() == 1 ? 1.0F : 1.45F;
+        float scale = SCALE[getCannonSize()];
+        if (getCannonSize() == CATAPULT) {
+            double back = Math.toRadians(rotationYaw);
+            return new Vec3d(posX + Math.sin(back) * 0.75D, posY + 0.7D, posZ - Math.cos(back) * 0.75D);
+        }
         double pitch = Math.toRadians(rotationPitch);
         double up = 0.3D * Math.cos(pitch) + 0.34D * Math.sin(pitch);
         double along = 0.3D * Math.sin(pitch) - 0.34D * Math.cos(pitch);
@@ -194,8 +207,23 @@ public class EntityCannon extends Entity {
         return dataManager.get(HORSE);
     }
 
-    static float clampPitch(float pitch) {
-        return MathHelper.clamp(pitch, -50.0F, 15.0F);
+    /** The catapult throws in a high arc, so its angle sits above the view. */
+    static float clampPitch(int size, float pitch) {
+        return size == CATAPULT ? MathHelper.clamp(pitch - 40.0F, -70.0F, -15.0F)
+                : MathHelper.clamp(pitch, -50.0F, 15.0F);
+    }
+
+    boolean isLoaded() {
+        return dataManager.get(LOADED);
+    }
+
+    /** Where the shot appears. Also used to predict the flight. */
+    Vec3d muzzle(Vec3d aim) {
+        if (getCannonSize() == CATAPULT) {
+            return new Vec3d(posX + aim.x * 0.6D, posY + 2.3D, posZ + aim.z * 0.6D);
+        }
+        double reach = width / 2.0D + 0.8D;
+        return new Vec3d(posX + aim.x * reach, posY + height * 0.7D + aim.y * reach, posZ + aim.z * reach);
     }
 
     /** The trail points at the horse, the barrel points backwards. */
@@ -224,7 +252,7 @@ public class EntityCannon extends Entity {
             return;
         }
         rotationYaw = aimer.rotationYaw;
-        rotationPitch = clampPitch(aimer.rotationPitch);
+        rotationPitch = clampPitch(getCannonSize(), aimer.rotationPitch);
     }
 
     /** J key: keep the barrel where it points and leave aim mode. */
@@ -257,10 +285,10 @@ public class EntityCannon extends Entity {
     private void fire() {
         int size = getCannonSize();
         Vec3d aim = Vec3d.fromPitchYaw(rotationPitch, rotationYaw);
-        double reach = width / 2.0D + 0.8D;
-        double x = posX + aim.x * reach;
-        double y = posY + height * 0.7D + aim.y * reach;
-        double z = posZ + aim.z * reach;
+        Vec3d from = muzzle(aim);
+        double x = from.x;
+        double y = from.y;
+        double z = from.z;
 
         EntityShell shell = new EntityShell(world);
         shell.setShellSize(size);
@@ -270,11 +298,16 @@ public class EntityCannon extends Entity {
         world.spawnEntity(shell);
 
         WorldServer server = (WorldServer) world;
+        if (size == CATAPULT) {
+            world.playSound(null, posX, posY, posZ, SoundEvents.BLOCK_WOOD_BREAK, SoundCategory.BLOCKS, 2.0F, 0.6F);
+            world.playSound(null, posX, posY, posZ, SoundEvents.ENTITY_ARROW_SHOOT, SoundCategory.BLOCKS, 2.0F, 0.5F);
+        } else {
         server.spawnParticle(EnumParticleTypes.FLAME, x, y, z, 15 * (size + 1), 0.15D, 0.15D, 0.15D, 0.08D);
         server.spawnParticle(EnumParticleTypes.SMOKE_LARGE, x, y, z, 20 * (size + 1), 0.3D, 0.3D, 0.3D, 0.05D);
         server.spawnParticle(EnumParticleTypes.EXPLOSION_LARGE, x, y, z, size + 1, 0.2D, 0.2D, 0.2D, 0.0D);
         world.playSound(null, posX, posY, posZ, SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.BLOCKS,
                 2.0F + size * 2.0F, 1.2F - size * 0.3F);
+        }
         world.setEntityState(this, (byte) 61);
         loaded = false;
         cooldown = RELOAD[size];
