@@ -7,7 +7,6 @@ import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
 import net.minecraft.util.EnumParticleTypes;
-import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.world.World;
@@ -60,9 +59,6 @@ public class EntityShell extends EntityThrowable {
         if (world.isRemote || (result.entityHit instanceof EntityCannon && ticksExisted < 5)) {
             return;
         }
-        // heard far away: a heavy thud, rumble and falling debris
-        world.playSound(null, posX, posY, posZ, CannonMod.IMPACT, SoundCategory.BLOCKS, 6.0F,
-                1.15F - (getShellSize() % 3) * 0.2F);
         world.createExplosion(this, posX, posY, posZ, POWER[getShellSize()], true);
         setDead();
     }

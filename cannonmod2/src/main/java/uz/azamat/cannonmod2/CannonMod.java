@@ -2,7 +2,6 @@ package uz.azamat.cannonmod2;
 
 import net.minecraft.item.Item;
 import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.SoundEvent;
 import net.minecraftforge.event.RegistryEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
@@ -13,7 +12,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.EntityEntry;
 import net.minecraftforge.fml.common.registry.EntityEntryBuilder;
 
-@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.3", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.4", acceptedMinecraftVersions = "[1.12.2]")
 @Mod.EventBusSubscriber(modid = CannonMod.MODID)
 public class CannonMod {
     public static final String MODID = "cannonmod2";
@@ -23,18 +22,6 @@ public class CannonMod {
 
     static SimpleNetworkWrapper network;
     static Item lighter;
-    static final SoundEvent LOAD = sound("load");
-    static final SoundEvent IMPACT = sound("impact");
-
-    private static SoundEvent sound(String name) {
-        ResourceLocation id = new ResourceLocation(MODID, name);
-        return new SoundEvent(id).setRegistryName(id);
-    }
-
-    @SubscribeEvent
-    public static void sounds(RegistryEvent.Register<SoundEvent> event) {
-        event.getRegistry().registerAll(LOAD, IMPACT);
-    }
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {

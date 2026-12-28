@@ -390,7 +390,7 @@ public class EntityCannon extends Entity {
                 if (!player.capabilities.isCreativeMode) {
                     stack.shrink(1);
                 }
-                world.playSound(null, posX, posY, posZ, CannonMod.LOAD, SoundCategory.BLOCKS, 1.2F, size == CATAPULT ? 0.75F : 1.1F - size * 0.12F);
+                world.playSound(null, posX, posY, posZ, SoundEvents.BLOCK_ANVIL_PLACE, SoundCategory.BLOCKS, 0.4F, 1.6F);
                 tell(player, size == CATAPULT ? "O'qlandi. Bo'sh qo'l bilan richagni torting." : "O'qlandi. Yoqgich bilan yoqing.");
             }
         } else {
