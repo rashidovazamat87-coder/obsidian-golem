@@ -23,6 +23,7 @@ public class ClientSetup {
         }
         model(CannonMod.lighter);
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(AimClient.LOCK);
+        net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(AimClient.MODE);
         RenderingRegistry.registerEntityRenderingHandler(EntityCannon.class, RenderCannon::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityShell.class, RenderShell::new);
     }

@@ -255,13 +255,24 @@ public class EntityCannon extends Entity {
     }
 
     /** Angles worked out by the aiming player's game from the target on the ground. */
-    void aim(EntityPlayer player, float yaw, float pitch, boolean lock) {
+    void aim(EntityPlayer player, float yaw, float pitch, boolean lock, boolean fire) {
         if (getAimerId() != player.getEntityId() || fuse > 0 || Float.isNaN(yaw) || Float.isNaN(pitch)) {
             return;
         }
         rotationYaw = MathHelper.wrapDegrees(yaw);
         rotationPitch = getCannonSize() == CATAPULT ? MathHelper.clamp(pitch, -70.0F, -15.0F)
                 : MathHelper.clamp(pitch, -50.0F, 15.0F);
+        if (fire) {
+            if (getCannonSize() != CATAPULT && player.getHeldItemMainhand().getItem() != CannonMod.lighter) {
+                tell(player, "Qo'lga yoqgich oling.");
+            } else if (!loaded) {
+                tell(player, "Avval o'qlang (J bilan chiqing).");
+            } else if (cooldown > 0) {
+                tell(player, "Kuting: " + (cooldown / 20 + 1) + " s");
+            } else {
+                light(player);
+            }
+        }
         if (lock) {
             dataManager.set(AIMER, -1);
             tell(player, "Nishon qotirildi.");
@@ -352,7 +363,7 @@ public class EntityCannon extends Entity {
                 tell(player, "Nishon rejimi o'chdi.");
             } else {
                 dataManager.set(AIMER, player.getEntityId());
-                tell(player, "Nishonni joystik bilan suring, sakrash yoki J bilan tasdiqlang.");
+                tell(player, "Nishon rejimi yoqildi. B: rejimni almashtirish.");
             }
         } else if (size == CATAPULT && stack.isEmpty()) {
             if (!loaded) {
@@ -379,7 +390,7 @@ public class EntityCannon extends Entity {
                 if (!player.capabilities.isCreativeMode) {
                     stack.shrink(1);
                 }
-                world.playSound(null, posX, posY, posZ, SoundEvents.BLOCK_ANVIL_PLACE, SoundCategory.BLOCKS, 0.4F, 1.6F);
+                world.playSound(null, posX, posY, posZ, CannonMod.LOAD, SoundCategory.BLOCKS, 1.2F, size == CATAPULT ? 0.75F : 1.1F - size * 0.12F);
                 tell(player, size == CATAPULT ? "O'qlandi. Bo'sh qo'l bilan richagni torting." : "O'qlandi. Yoqgich bilan yoqing.");
             }
         } else {
