@@ -145,13 +145,11 @@ public class RenderCannon extends Render<EntityCannon> {
         Shapes.box(0.22, -0.04, -1.72, 0.28, 0.16, -1.3, Shapes.WOOD);
         Shapes.box(-0.24, -0.04, -1.76, 0.24, 0.16, -1.7, Shapes.IRON);
         if (cannon.isLoaded()) {
-            GlStateManager.translate(0.0F, 0.2F, -1.5F);
-            for (int i = 0; i < 8; i++) {
-                double a = -Math.PI / 2 + Math.PI * i / 8;
-                double b = -Math.PI / 2 + Math.PI * (i + 1) / 8;
-                Shapes.tube(Math.sin(a) * 0.25, Math.cos(a) * 0.25, Math.sin(b) * 0.25, Math.cos(b) * 0.25,
-                        Shapes.STONE);
+            GlStateManager.translate(0.0F, 0.22F, -1.5F);
+            if (cannon.isFiery()) {
+                OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
             }
+            Shapes.rock(0.25, cannon.isFiery() ? Shapes.FIRE : Shapes.STONE);
         }
         GlStateManager.popMatrix();
 

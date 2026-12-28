@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": [" S ", "SFS", " S "], "key": {"S": {"item": "cannonmod2:stone_shot"}, "F": {"item": "minecraft:fire_charge"}}, "result": {"item": "cannonmod2:fire_shot", "count": 4}}

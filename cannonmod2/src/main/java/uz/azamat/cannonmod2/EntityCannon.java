@@ -4,6 +4,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.passive.AbstractHorse;
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.entity.MoverType;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.SoundEvents;
@@ -50,6 +51,9 @@ public class EntityCannon extends Entity {
             EntityDataManager.createKey(EntityCannon.class, DataSerializers.FLOAT);
     static final int FUSE_TICKS = 40;
     static final int LEVER_TICKS = 8;
+    /** The catapult is loaded with a burning shot. */
+    private static final DataParameter<Boolean> FIERY =
+            EntityDataManager.createKey(EntityCannon.class, DataSerializers.BOOLEAN);
     static final float[] SCALE = {0.85F, 1.2F, 1.45F, 2.2F};
     static final int CATAPULT = 3;
     private static final DataParameter<Boolean> LOADED =
@@ -103,6 +107,7 @@ public class EntityCannon extends Entity {
         dataManager.register(HORSE, -1);
         dataManager.register(FUSE, 0);
         dataManager.register(LOADED, false);
+        dataManager.register(FIERY, false);
         dataManager.register(AIM_YAW, 0.0F);
         dataManager.register(AIM_PITCH, 0.0F);
     }
@@ -117,6 +122,9 @@ public class EntityCannon extends Entity {
             recoil--;
         }
         if (world.isRemote) {
+            if (getCannonSize() == CATAPULT && isLoaded() && isFiery() && recoil == 0) {
+                burningShot();
+            }
             if (getFuse() > 0 && getCannonSize() != CATAPULT) {
                 burn();
             }
@@ -172,6 +180,19 @@ public class EntityCannon extends Entity {
         return dataManager.get(AIM_PITCH);
     }
 
+    /** Flames over the burning shot waiting in the spoon. Client only. */
+    private void burningShot() {
+        double yaw = Math.toRadians(rotationYaw);
+        double back = 3.1D;
+        double x = posX + Math.sin(yaw) * back;
+        double z = posZ - Math.cos(yaw) * back;
+        for (int i = 0; i < 2; i++) {
+            world.spawnParticle(EnumParticleTypes.FLAME, x + (rand.nextDouble() - 0.5D) * 0.8D,
+                    posY + 1.3D + rand.nextDouble() * 0.5D, z + (rand.nextDouble() - 0.5D) * 0.8D, 0.0D, 0.02D, 0.0D);
+        }
+        world.spawnParticle(EnumParticleTypes.SMOKE_LARGE, x, posY + 1.9D, z, 0.0D, 0.03D, 0.0D);
+    }
+
     /** World position of the touch hole on top of the breech. */
     private Vec3d ventPosition() {
         float scale = SCALE[getCannonSize()];
@@ -212,6 +233,14 @@ public class EntityCannon extends Entity {
     static float clampPitch(int size, float pitch) {
         return size == CATAPULT ? MathHelper.clamp(pitch - 40.0F, -70.0F, -15.0F)
                 : MathHelper.clamp(pitch, -50.0F, 15.0F);
+    }
+
+    boolean isFiery() {
+        return dataManager.get(FIERY);
+    }
+
+    private Item ammo() {
+        return isFiery() ? CannonMod.fireShot : CannonMod.SHELLS[getCannonSize()];
     }
 
     boolean isLoaded() {
@@ -312,6 +341,7 @@ public class EntityCannon extends Entity {
 
         EntityShell shell = new EntityShell(world);
         shell.setShellSize(size);
+        shell.setFiery(isFiery());
         shell.setPosition(x, y, z);
         shell.setGunner(gunner);
         shell.shoot(aim.x, aim.y, aim.z, SPEED[size], 0.0F);
@@ -382,11 +412,14 @@ public class EntityCannon extends Entity {
                 updateAim();
                 light(player);
             }
-        } else if (stack.getItem() == CannonMod.SHELLS[size]) {
+        } else if (stack.getItem() == CannonMod.SHELLS[size]
+                || (size == CATAPULT && stack.getItem() == CannonMod.fireShot)) {
             if (loaded) {
                 tell(player, "Allaqachon o'qlangan.");
             } else {
                 loaded = true;
+                dataManager.set(FIERY, stack.getItem() == CannonMod.fireShot);
+                dataManager.set(LOADED, true);
                 if (!player.capabilities.isCreativeMode) {
                     stack.shrink(1);
                 }
@@ -436,7 +469,7 @@ public class EntityCannon extends Entity {
         }
         dropItem(CannonMod.CANNONS[getCannonSize()], 1);
         if (loaded) {
-            dropItem(CannonMod.SHELLS[getCannonSize()], 1);
+            dropItem(ammo(), 1);
         }
         setDead();
         return true;
@@ -451,6 +484,7 @@ public class EntityCannon extends Entity {
     protected void readEntityFromNBT(NBTTagCompound tag) {
         setCannonSize(tag.getInteger("Size"));
         loaded = tag.getBoolean("Loaded");
+        dataManager.set(FIERY, tag.getBoolean("Fiery"));
         horseId = tag.hasUniqueId("Horse") ? tag.getUniqueId("Horse") : null;
         cooldown = tag.getInteger("Cooldown");
     }
@@ -459,6 +493,7 @@ public class EntityCannon extends Entity {
     protected void writeEntityToNBT(NBTTagCompound tag) {
         tag.setInteger("Size", getCannonSize());
         tag.setBoolean("Loaded", loaded);
+        tag.setBoolean("Fiery", isFiery());
         if (horseId != null) {
             tag.setUniqueId("Horse", horseId);
         }

@@ -17,6 +17,32 @@ final class Shapes {
     static final ResourceLocation ROPE = material("rope");
     static final ResourceLocation GLOW = material("glow");
     static final ResourceLocation STONE = material("stone");
+    static final ResourceLocation FIRE = material("fire");
+
+    /** A lumpy boulder of the given radius, the same shape every time. */
+    static void rock(double radius, ResourceLocation texture) {
+        int around = 20;
+        int up = 12;
+        BufferBuilder b = begin(texture);
+        for (int j = 0; j < up; j++) {
+            for (int i = 0; i < around; i++) {
+                int[][] corners = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
+                for (int[] c : corners) {
+                    double lat = -Math.PI / 2 + Math.PI * c[1] / up;
+                    double lon = Math.PI * 2 * c[0] / around;
+                    double r = radius;
+                    if (c[1] > 0 && c[1] < up) {
+                        int k = c[0] % around;
+                        r *= 0.84 + 0.3 * Math.abs(Math.sin(k * 12.9898 + c[1] * 78.233) * 43758.5453 % 1.0);
+                    }
+                    float shade = 0.7F + 0.3F * (float) Math.sin(lat) + 0.08F * (float) Math.cos(lon);
+                    vertex(b, Math.cos(lat) * Math.cos(lon) * r, Math.sin(lat) * r,
+                            Math.cos(lat) * Math.sin(lon) * r, 2.0 * c[0] / around, (double) c[1] / up, shade);
+                }
+            }
+        }
+        Tessellator.getInstance().draw();
+    }
 
     private static ResourceLocation material(String name) {
         return new ResourceLocation(CannonMod.MODID, "textures/models/" + name + ".png");

@@ -12,7 +12,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.EntityEntry;
 import net.minecraftforge.fml.common.registry.EntityEntryBuilder;
 
-@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.4", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.5", acceptedMinecraftVersions = "[1.12.2]")
 @Mod.EventBusSubscriber(modid = CannonMod.MODID)
 public class CannonMod {
     public static final String MODID = "cannonmod2";
@@ -22,6 +22,7 @@ public class CannonMod {
 
     static SimpleNetworkWrapper network;
     static Item lighter;
+    static Item fireShot;
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -44,6 +45,9 @@ public class CannonMod {
         lighter = new Item().setRegistryName(MODID, "cannon_lighter").setUnlocalizedName("cannon_lighter")
                 .setMaxStackSize(1).setCreativeTab(net.minecraft.creativetab.CreativeTabs.COMBAT);
         event.getRegistry().register(lighter);
+        fireShot = new Item().setRegistryName(MODID, "fire_shot").setUnlocalizedName("fire_shot")
+                .setCreativeTab(net.minecraft.creativetab.CreativeTabs.COMBAT);
+        event.getRegistry().register(fireShot);
     }
 
     @SubscribeEvent

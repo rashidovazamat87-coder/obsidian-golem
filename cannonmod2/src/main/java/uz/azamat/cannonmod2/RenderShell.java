@@ -1,6 +1,7 @@
 package uz.azamat.cannonmod2;
 
 import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.entity.Render;
 import net.minecraft.client.renderer.entity.RenderManager;
 import net.minecraft.util.ResourceLocation;
@@ -19,10 +20,18 @@ public class RenderShell extends Render<EntityShell> {
         GlStateManager.disableTexture2D();
         GlStateManager.disableLighting();
         GlStateManager.disableCull();
-        for (int i = 0; i < 8; i++) {
-            double a = -Math.PI / 2 + Math.PI * i / 8;
-            double b = -Math.PI / 2 + Math.PI * (i + 1) / 8;
-            Shapes.tube(Math.sin(a) * r, Math.cos(a) * r, Math.sin(b) * r, Math.cos(b) * r, stone ? Shapes.STONE : Shapes.IRON);
+        if (shell.isFiery()) {
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240.0F, 240.0F);
+        }
+        GlStateManager.rotate((shell.ticksExisted + partial) * 14.0F, 1.0F, 0.3F, 0.0F);
+        if (stone) {
+            Shapes.rock(r, shell.isFiery() ? Shapes.FIRE : Shapes.STONE);
+        } else {
+            for (int i = 0; i < 8; i++) {
+                double a = -Math.PI / 2 + Math.PI * i / 8;
+                double b = -Math.PI / 2 + Math.PI * (i + 1) / 8;
+                Shapes.tube(Math.sin(a) * r, Math.cos(a) * r, Math.sin(b) * r, Math.cos(b) * r, Shapes.IRON);
+            }
         }
         GlStateManager.enableCull();
         GlStateManager.enableLighting();

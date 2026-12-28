@@ -22,6 +22,7 @@ public class ClientSetup {
             model(CannonMod.SHELLS[i]);
         }
         model(CannonMod.lighter);
+        model(CannonMod.fireShot);
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(AimClient.LOCK);
         net.minecraftforge.fml.client.registry.ClientRegistry.registerKeyBinding(AimClient.MODE);
         RenderingRegistry.registerEntityRenderingHandler(EntityCannon.class, RenderCannon::new);
