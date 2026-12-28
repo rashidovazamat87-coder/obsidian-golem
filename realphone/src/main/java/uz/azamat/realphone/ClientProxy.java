@@ -96,6 +96,8 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void init() {
         MinecraftForge.EVENT_BUS.register(this);
+        MinecraftForge.EVENT_BUS.register(new Hand());
+        Hand.register();
     }
 
     @SubscribeEvent
@@ -161,6 +163,7 @@ public class ClientProxy extends CommonProxy {
         Minecraft.getMinecraft().addScheduledTask(() -> {
             state = new NBTTagCompound();
             toast = "";
+            Voice.reset();
             wantPhoto = wantPreview = false;
         });
     }
@@ -336,6 +339,13 @@ public class ClientProxy extends CommonProxy {
                 frames = 0;
                 fpsStart = now;
             }
+        });
+    }
+
+    @Override
+    public void onVoice(final Net.Frame f) {
+        Minecraft.getMinecraft().addScheduledTask(() -> {
+            if (f.count == 1 && f.data.length <= Voice.PACKET) Voice.play(f.data);
         });
     }
 

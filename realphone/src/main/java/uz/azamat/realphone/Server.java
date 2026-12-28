@@ -157,6 +157,10 @@ public class Server {
             return;
         }
         if (!hasPhone(p)) return;
+        if (cmd.equals("equip")) {
+            equip(p);
+            return;
+        }
         Data d = data();
         String name = p.getName();
         NBTTagCompound me = d.player(name);
@@ -193,6 +197,25 @@ public class Server {
             case "msg":
                 toast = message(d, name, a0, a1, a2.equals("gram") ? "gram" : "sms");
                 break;
+            case "wall":
+                me.setInteger("wall", (me.getInteger("wall") + 1) % 6);
+                break;
+            case "bank": {
+                String to = d.byNumber(a0);
+                int sum = parse(a1, 100, 10000000);
+                if (to == null) toast = "Bunday nomer yo'q";
+                else if (to.equals(name)) toast = "O'zingizga o'tkazib bo'lmaydi";
+                else if (sum < 0 || me.getLong("money") < sum) toast = "Summa noto'g'ri yoki balans yetarli emas";
+                else if (!hasNet(me)) toast = "Internet yo'q";
+                else {
+                    me.setLong("money", me.getLong("money") - sum);
+                    NBTTagCompound o = d.player(to);
+                    o.setLong("money", o.getLong("money") + sum);
+                    tell(to, name + " sizga " + sum + " so'm yubordi");
+                    toast = sum + " so'm yuborildi";
+                }
+                break;
+            }
             case "note_add":
                 if (!a0.isEmpty()) {
                     NBTTagList l = Data.list(me, "notes");
@@ -460,6 +483,38 @@ public class Server {
     private static void stopLive(String name) {
         Live l = LIVE.remove(name);
         if (l != null) for (String v : l.viewers) tell(v, name + " efirni tugatdi");
+    }
+
+    /** Voice goes to the other side of an active call, otherwise to the viewers of a stream. */
+    static void voice(EntityPlayerMP from, Net.VoicePacket v) {
+        if (v.count != 1 || v.data.length > 800) return;
+        String name = from.getName();
+        Call c = CALLS.get(name);
+        if (c != null && c.active) {
+            EntityPlayerMP p = online(c.peer);
+            if (p != null) RealPhone.NET.sendTo(v, p);
+            return;
+        }
+        Live l = LIVE.get(name);
+        if (l == null) return;
+        for (String n : l.viewers) {
+            EntityPlayerMP p = online(n);
+            if (p != null && p != from) RealPhone.NET.sendTo(v, p);
+        }
+    }
+
+    /** Moves a phone from the backpack into the hand. */
+    private static void equip(EntityPlayerMP p) {
+        for (int i = 9; i < p.inventory.mainInventory.size(); i++) {
+            ItemStack s = p.inventory.mainInventory.get(i);
+            if (s.getItem() instanceof RealPhone.PhoneItem) {
+                int hand = p.inventory.currentItem;
+                p.inventory.mainInventory.set(i, p.inventory.mainInventory.get(hand));
+                p.inventory.mainInventory.set(hand, s);
+                p.inventoryContainer.detectAndSendChanges();
+                return;
+            }
+        }
     }
 
     static void relay(EntityPlayerMP from, Net.Frame f) {

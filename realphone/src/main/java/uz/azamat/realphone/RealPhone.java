@@ -30,7 +30,7 @@ import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 
-@Mod(modid = RealPhone.ID, name = "RealPhone", version = "1.0", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = RealPhone.ID, name = "RealPhone", version = "2.0", acceptedMinecraftVersions = "[1.12.2]")
 @Mod.EventBusSubscriber(modid = RealPhone.ID)
 public class RealPhone {
     public static final String ID = "realphone";
@@ -55,6 +55,8 @@ public class RealPhone {
         NET.registerMessage(Net.SyncHandler.class, Net.Sync.class, 1, Side.CLIENT);
         NET.registerMessage(Net.FrameUp.class, Net.Frame.class, 2, Side.SERVER);
         NET.registerMessage(Net.FrameDown.class, Net.Frame.class, 2, Side.CLIENT);
+        NET.registerMessage(Net.VoiceUp.class, Net.VoicePacket.class, 3, Side.SERVER);
+        NET.registerMessage(Net.VoiceDown.class, Net.VoicePacket.class, 3, Side.CLIENT);
         MinecraftForge.EVENT_BUS.register(new Server());
         proxy.init();
     }

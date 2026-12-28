@@ -108,6 +108,25 @@ public class Net {
         }
     }
 
+    public static class VoicePacket extends Frame {}
+
+    public static class VoiceUp implements IMessageHandler<VoicePacket, IMessage> {
+        @Override
+        public IMessage onMessage(final VoicePacket m, MessageContext ctx) {
+            final EntityPlayerMP p = ctx.getServerHandler().player;
+            p.getServerWorld().addScheduledTask(() -> Server.voice(p, m));
+            return null;
+        }
+    }
+
+    public static class VoiceDown implements IMessageHandler<VoicePacket, IMessage> {
+        @Override
+        public IMessage onMessage(VoicePacket m, MessageContext ctx) {
+            RealPhone.proxy.onVoice(m);
+            return null;
+        }
+    }
+
     public static class FrameUp implements IMessageHandler<Frame, IMessage> {
         @Override
         public IMessage onMessage(final Frame m, MessageContext ctx) {

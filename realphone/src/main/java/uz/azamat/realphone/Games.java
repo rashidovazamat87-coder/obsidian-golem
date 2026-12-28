@@ -139,6 +139,83 @@ public class Games {
         }
     }
 
+    public static class Game2048 {
+        final int[] cells = new int[16];
+        int score;
+        boolean over;
+
+        Game2048() {
+            add();
+            add();
+        }
+
+        private void add() {
+            List<Integer> free = new ArrayList<>();
+            for (int i = 0; i < 16; i++) if (cells[i] == 0) free.add(i);
+            if (!free.isEmpty()) cells[free.get(R.nextInt(free.size()))] = R.nextInt(10) == 0 ? 4 : 2;
+        }
+
+        /** 0 up, 1 right, 2 down, 3 left */
+        void move(int dir) {
+            boolean moved = false;
+            for (int line = 0; line < 4; line++) {
+                int[] idx = new int[4];
+                for (int k = 0; k < 4; k++) {
+                    idx[k] = dir == 0 ? k * 4 + line : dir == 2 ? (3 - k) * 4 + line : dir == 3 ? line * 4 + k : line * 4 + 3 - k;
+                }
+                int[] out = new int[4];
+                int n = 0;
+                boolean merged = false;
+                for (int k = 0; k < 4; k++) {
+                    int v = cells[idx[k]];
+                    if (v == 0) continue;
+                    if (n > 0 && out[n - 1] == v && !merged) {
+                        out[n - 1] *= 2;
+                        score += out[n - 1];
+                        merged = true;
+                    } else {
+                        out[n++] = v;
+                        merged = false;
+                    }
+                }
+                for (int k = 0; k < 4; k++) {
+                    moved |= cells[idx[k]] != out[k];
+                    cells[idx[k]] = out[k];
+                }
+            }
+            if (moved) add();
+            over = true;
+            for (int i = 0; i < 16; i++) {
+                if (cells[i] == 0 || (i % 4 < 3 && cells[i] == cells[i + 1]) || (i < 12 && cells[i] == cells[i + 4])) over = false;
+            }
+        }
+    }
+
+    public static class Flappy {
+        double y = 60, v, pipe = 120;
+        int gap = 40, score;
+        boolean over;
+        private long last;
+
+        void jump() { if (!over) v = -3.2; }
+
+        void update(int w, int h) {
+            long now = System.currentTimeMillis();
+            if (over || now - last < 40) return;
+            last = now;
+            v += 0.35;
+            y += v;
+            pipe -= 2.2;
+            if (pipe < 0) {
+                pipe = w - 16;
+                gap = 10 + R.nextInt(Math.max(1, h - 70));
+                score++;
+            }
+            boolean atPipe = pipe < 35 && pipe + 14 > 24;
+            if (y < 0 || y > h - 8 || (atPipe && (y < gap || y + 8 > gap + 48))) over = true;
+        }
+    }
+
     /** White (positive) is the player, black (negative) the phone. No castling or en passant. */
     public static class Chess {
         final int[] b = new int[64]; // 1 pawn 2 knight 3 bishop 4 rook 5 queen 6 king

@@ -36,6 +36,15 @@ public class GuiPhone extends GuiScreen {
         }
     }
 
+    static final int[][] WALLPAPERS = {{0x1A2A6C, 0x4A1A6C}, {0x0F5E5E, 0x0B2F4A}, {0x8A2D3B, 0x2D1B4E},
+            {0x2E6B2E, 0x123B1F}, {0x9A5A12, 0x3B1D0A}, {0x222222, 0x000000}};
+    private int bodyX, bodyY, bodyW, bodyH, lastX, lastY;
+    private boolean looking;
+    private long watchStart;
+    private int[][] canvas = new int[20][24];
+    private int brush = 0xFFFFFFFF;
+    private Games.Game2048 g2048;
+    private Games.Flappy flappy;
     private static final int[] COLORS = {0xE0A800, 0xD32F2F, 0x7B1FA2, 0x1976D2, 0x388E3C, 0x00838F};
     private static final LinkedList<String> RECENT = new LinkedList<>();
     private static net.minecraft.client.audio.ISound music;
@@ -79,6 +88,11 @@ public class GuiPhone extends GuiScreen {
     @Override
     public boolean doesGuiPauseGame() { return false; }
 
+    boolean typing() {
+        for (GuiTextField f : shown) if (f.isFocused()) return true;
+        return false;
+    }
+
     private NBTTagCompound me() { return ClientProxy.state.getCompoundTag("me"); }
     private NBTTagList list(NBTTagCompound c, String k, int type) { return c.getTagList(k, type); }
 
@@ -109,6 +123,8 @@ public class GuiPhone extends GuiScreen {
         if (a.equals("snake")) snake = new Games.Snake();
         if (a.equals("tetris")) tetris = new Games.Tetris();
         if (a.equals("chess") && chess == null) chess = new Games.Chess();
+        if (a.equals("g2048") && g2048 == null) g2048 = new Games.Game2048();
+        if (a.equals("flappy")) flappy = new Games.Flappy();
     }
 
     // ---------- drawing helpers ----------
@@ -191,7 +207,12 @@ public class GuiPhone extends GuiScreen {
         shown.clear();
         ClientProxy.wantPreview = false;
         int h = Math.min(height - 6, 236), w = model.smart() ? 156 : 130;
-        int x = (width - w) / 2, y = (height - h) / 2;
+        // on the right, so the world stays visible while walking
+        int x = width - w - 10, y = (height - h) / 2;
+        bodyX = x;
+        bodyY = y;
+        bodyW = w;
+        bodyH = h;
         sx = x + 5;
         sy = y + 9;
         sw = w - 10;
@@ -202,9 +223,13 @@ public class GuiPhone extends GuiScreen {
             return;
         }
 
-        drawRect(x - 1, y - 1, x + w + 1, y + h + 1, 0xFF000000 | model.color);
-        drawRect(x + 2, y + 2, x + w - 2, y + h - 2, 0xFF0A0A0A);
-        drawRect(sx, sy, sx + sw, sy + sh, model.smart() ? 0xFF161A22 : 0xFF2F4A2F);
+        rounded(x - 2, y - 2, w + 4, h + 4, 0xFF000000 | model.color);
+        rounded(x + 1, y + 1, w - 2, h - 2, 0xFF0A0A0A);
+        drawRect(x + w + 2, y + 40, x + w + 4, y + 70, 0xFF000000 | model.color);
+        int[] wall = WALLPAPERS[Math.floorMod(me().getInteger("wall"), WALLPAPERS.length)];
+        if (model.smart()) drawGradientRect(sx, sy, sx + sw, sy + sh, 0xFF000000 | wall[0], 0xFF000000 | wall[1]);
+        else drawRect(sx, sy, sx + sw, sy + sh, 0xFF2F4A2F);
+        lookButtons(x - 58, y + h - 44);
         drawRect(x + w / 2 - 12, y + 4, x + w / 2 + 12, y + 6, 0xFF333333);
 
         // status bar; tapping it opens the control center
@@ -237,6 +262,30 @@ public class GuiPhone extends GuiScreen {
             for (int i = 0; i < t.size(); i++) text(t.get(i), sx + 8, sy + 16 + i * 10, 0xFFFFFF);
         }
         GlStateManager.color(1, 1, 1, 1);
+    }
+
+    private void rounded(int x, int y, int w, int h, int c) {
+        drawRect(x + 3, y, x + w - 3, y + h, c);
+        drawRect(x + 1, y + 1, x + 3, y + h - 1, c);
+        drawRect(x + w - 3, y + 1, x + w - 1, y + h - 1, c);
+        drawRect(x, y + 3, x + 1, y + h - 3, c);
+        drawRect(x + w - 1, y + 3, x + w, y + h - 3, c);
+    }
+
+    /** Looking around for launchers where dragging is awkward. */
+    private void lookButtons(int x, int y) {
+        button("\u25b2", x + 16, y, 18, 0x333333, () -> mc.player.turn(0, 100));
+        button("\u25c0", x - 2, y + 16, 18, 0x333333, () -> mc.player.turn(-150, 0));
+        button("\u25b6", x + 34, y + 16, 18, 0x333333, () -> mc.player.turn(150, 0));
+        button("\u25bc", x + 16, y + 30, 18, 0x333333, () -> mc.player.turn(0, -100));
+    }
+
+    private void micButton(int y) {
+        wide(Voice.micOn ? "Mikrofon: YOQILGAN " + Voice.level : "Mikrofon: o'chiq", y, Voice.micOn ? 0x2E7D32 : 0x616161, () -> {
+            if (Voice.micOn) Voice.stop();
+            else if (Voice.start()) Voice.micOn = true;
+            else ClientProxy.notifyUser(Voice.error);
+        });
     }
 
     private void drawBig() {
@@ -295,7 +344,8 @@ public class GuiPhone extends GuiScreen {
             List<String> l = new ArrayList<>();
             NBTTagList n = list(c, "lines", 8);
             for (int i = 0; i < n.tagCount(); i++) l.add(n.getStringTagAt(i));
-            lines(l, y + 70, bottom - 36);
+            micButton(y + 68);
+            lines(l, y + 85, bottom - 36);
             String s = field("say", "Gapiring (yozing)...", sx + 5, bottom - 33, sw - 40, 80);
             button("OK", sx + sw - 32, bottom - 33, 28, 0x1976D2, () -> {
                 Net.send("call_say", s);
@@ -330,6 +380,14 @@ public class GuiPhone extends GuiScreen {
             case "notes": notes(y, bottom); break;
             case "clock": alarm(y); break;
             case "settings": settings(y); break;
+            case "weather": weather(y); break;
+            case "compass": compass(y); break;
+            case "bank": bank(y); break;
+            case "recorder": recorder(y); break;
+            case "draw": paint(y); break;
+            case "stopwatch": stopwatch(y); break;
+            case "g2048": game2048(y); break;
+            case "flappy": flappy(y, bottom); break;
             default: open("home");
         }
     }
@@ -355,25 +413,30 @@ public class GuiPhone extends GuiScreen {
             apps.add(new String[]{"music", "Musiqa"});
             apps.add(new String[]{"calc", "Hisob"});
             apps.add(new String[]{"notes", "Qayd"});
+            apps.add(new String[]{"bank", "MineBank"});
+            apps.add(new String[]{"weather", "Ob-havo"});
+            apps.add(new String[]{"compass", "Kompas"});
+            apps.add(new String[]{"recorder", "Diktofon"});
+            apps.add(new String[]{"draw", "Rasm"});
+            apps.add(new String[]{"stopwatch", "Sekund"});
         }
         apps.add(new String[]{"clock", "Soat"});
         apps.add(new String[]{"settings", "Sozlama"});
         if (!model.smart()) apps.add(new String[]{"snake", "Ilon"});
-        for (String g : new String[]{"snake", "tetris", "chess"}) {
-            if (model.smart() && me().getBoolean("game_" + g)) {
-                apps.add(new String[]{g, g.equals("snake") ? "Ilon" : g.equals("tetris") ? "Tetris" : "Shaxmat"});
-            }
+        for (String[] g : GAMES) {
+            if (model.smart() && me().getBoolean("game_" + g[0])) apps.add(g);
         }
-        int cols = model.smart() ? 4 : 3, cell = sw / cols;
+        int cols = model.smart() ? (apps.size() > 20 ? 5 : 4) : 3, cell = sw / cols;
         // shrink the rows when the game window is low (big GUI scale)
         int rows = (apps.size() + cols - 1) / cols, rowH = Math.min(37, (sy + sh - 15 - y) / rows);
         for (int i = 0; i < apps.size(); i++) {
             final String id = apps.get(i)[0];
             int bx = sx + (i % cols) * cell, by = y + 2 + (i / cols) * rowH;
-            icon(iconOf(id), bx + (cell - 24) / 2, by, 24);
+            int is = Math.min(24, rowH - 9);
+            icon(iconOf(id), bx + (cell - is) / 2, by, is);
             String n = cut(apps.get(i)[1], cell);
             GlStateManager.pushMatrix();
-            GlStateManager.translate(bx + cell / 2.0F, by + 26, 0);
+            GlStateManager.translate(bx + cell / 2.0F, by + is + 1, 0);
             GlStateManager.scale(0.75F, 0.75F, 1);
             text(n, -fontRenderer.getStringWidth(n) / 2, 0, 0xFFFFFF);
             GlStateManager.popMatrix();
@@ -424,7 +487,11 @@ public class GuiPhone extends GuiScreen {
                 else if (in) l.add("\u00a7e" + nameFor(peer) + ": \u00a7r" + m.getString("text"));
             }
             lines(l, y + 13, bottom - 18);
-            String s = field(kind + "text", "Xabar...", sx + 5, bottom - 15, sw - 40, 100);
+            String s = field(kind + "text", "Xabar...", sx + 5, bottom - 15, sw - 58, 100);
+            button("\u2316", sx + sw - 50, bottom - 15, 16, 0x2E7D32, () -> {
+                BlockPos at = new BlockPos(mc.player);
+                Net.send("msg", peer, "Men shu yerdaman: " + at.getX() + " " + at.getY() + " " + at.getZ(), kind);
+            });
             button("\u27a4", sx + sw - 32, bottom - 15, 28, 0x1976D2, () -> {
                 Net.send("msg", peer, s, kind);
                 clear(kind + "text");
@@ -571,7 +638,8 @@ public class GuiPhone extends GuiScreen {
                     () -> ClientProxy.fpsLimit = ClientProxy.fpsLimit >= 8 ? 3 : ClientProxy.fpsLimit >= 5 ? 8 : 5);
             wide("O'zim ko'rish (sinov)", y + 64, 0x1976D2,
                     () -> Net.send("watch", ClientProxy.state.getString("name")));
-            comments(l, y + 82, bottom);
+            micButton(y + 81);
+            comments(l, y + 98, bottom);
         } else {
             wide("\u25cf Jonli efir boshlash", y + 2, 0xC62828, () -> Net.send("live_start"));
             if (lives.tagCount() == 0) center("Hozir efir yo'q", y + 30, 0x9AA4B2);
@@ -695,7 +763,7 @@ public class GuiPhone extends GuiScreen {
 
     private void store(int y) {
         text("Play Mine", sx + 6, y + 2, 0x81C784);
-        String[][] g = {{"snake", "Ilon"}, {"tetris", "Tetris"}, {"chess", "Shaxmat"}};
+        String[][] g = GAMES;
         for (int i = 0; i < g.length; i++) {
             final String id = g[i][0];
             boolean has = me().getBoolean("game_" + id);
@@ -951,7 +1019,133 @@ public class GuiPhone extends GuiScreen {
             final String key = t[i][0];
             row(t[i][1], t[i][2], me().getBoolean(key) ? "yoqilgan" : "o'chiq", y + 32 + i * 24, () -> Net.send("toggle", key));
         }
-        row("about", "Telefon haqida", model.title, y + 104, () -> sub = "about");
+        row("gallery", "Fon rasmi", "bosib almashtiring", y + 104, () -> Net.send("wall"));
+        row("about", "Telefon haqida", model.title, y + 128, () -> sub = "about");
+    }
+
+    private static final String[][] GAMES = {{"snake", "Ilon"}, {"tetris", "Tetris"}, {"chess", "Shaxmat"},
+            {"g2048", "2048"}, {"flappy", "Qushcha"}};
+
+    private void weather(int y) {
+        BlockPos at = new BlockPos(mc.player);
+        boolean rain = mc.world.isRaining(), storm = mc.world.isThundering();
+        icon("weather", sx + sw / 2 - 24, y + 8, 48);
+        center(storm ? "Momaqaldiroq" : rain ? "Yog'ingarchilik" : "Ochiq havo", y + 64, 0xFFFFFF);
+        center("Joy: " + mc.world.getBiome(at).getBiomeName(), y + 78, 0xB0BEC5);
+        center(mc.world.isDaytime() ? "Kunduz" : "Tun", y + 90, 0xFFE082);
+        center("Balandlik: " + at.getY(), y + 102, 0xB0BEC5);
+    }
+
+    private void compass(int y) {
+        float yaw = ((mc.player.rotationYaw % 360) + 360) % 360;
+        String[] names = {"Janub", "Janubi-g'arb", "G'arb", "Shimoli-g'arb", "Shimol", "Shimoli-sharq", "Sharq", "Janubi-sharq"};
+        int cx = sx + sw / 2, cy = y + 62;
+        String[] mark = {"S", "G'", "J", "Sh"}; // north, west, south, east
+        double[] at = {180, 90, 0, 270};
+        for (int i = 0; i < 4; i++) {
+            double a = Math.toRadians(at[i] - yaw);
+            int px = cx + (int) (Math.sin(a) * 46), py = cy - (int) (Math.cos(a) * 46);
+            text(mark[i], px - fontRenderer.getStringWidth(mark[i]) / 2, py - 4, i == 0 ? 0xFF5252 : 0xFFFFFF);
+        }
+        for (int i = 4; i < 36; i++) drawRect(cx - 1, cy - i, cx + 1, cy - i + 1, 0xFFFFC107);
+        drawRect(cx - 3, cy - 3, cx + 3, cy + 3, 0xFFFFFFFF);
+        center(names[Math.round(yaw / 45F) % 8] + "  " + Math.round(yaw) + "\u00b0", y + 122, 0xFFFFFF);
+    }
+
+    private void bank(int y) {
+        center("MineBank", y + 2, 0x81C784);
+        center(me().getLong("money") + " so'm", y + 16, 0xFFFFFF);
+        String n = field("bnum", "Kimga (nomer)", sx + 8, y + 34, sw - 16, 12);
+        String s = field("bsum", "Summa", sx + 8, y + 52, sw - 16, 8);
+        wide("Yuborish", y + 72, 0x2E7D32, () -> {
+            Net.send("bank", n, s);
+            clear("bsum");
+        });
+    }
+
+    private void recorder(int y) {
+        icon("recorder", sx + sw / 2 - 24, y + 8, 48);
+        center("Mikrofonni tekshirish (10 s)", y + 64, 0xFFFFFF);
+        if (!Voice.recording) wide("Yozishni boshlash", y + 80, 0xC62828, () -> {
+            Voice.startMemo();
+            if (!Voice.error.isEmpty()) ClientProxy.notifyUser(Voice.error);
+        });
+        else wide("To'xtatib eshitish", y + 80, 0x2E7D32, Voice::playMemo);
+        drawRect(sx + 8, y + 104, sx + sw - 8, y + 110, 0xFF000000);
+        drawRect(sx + 8, y + 104, sx + 8 + (sw - 16) * Math.min(100, Voice.level) / 100, y + 110, 0xFF66BB6A);
+        if (!Voice.error.isEmpty()) {
+            List<String> l = fontRenderer.listFormattedStringToWidth(Voice.error, sw - 10);
+            for (int i = 0; i < l.size(); i++) text(l.get(i), sx + 5, y + 118 + i * 10, 0xFF8A80);
+        }
+    }
+
+    private void paint(int y) {
+        int c = (sw - 6) / 20, x0 = sx + (sw - 20 * c) / 2;
+        for (int i = 0; i < 20; i++) {
+            for (int k = 0; k < 24; k++) {
+                final int a = i, b = k;
+                drawRect(x0 + i * c, y + k * c, x0 + (i + 1) * c, y + (k + 1) * c, canvas[i][k] == 0 ? 0xFF10131A : canvas[i][k]);
+                zone(x0 + i * c, y + k * c, c, c, () -> canvas[a][b] = brush);
+            }
+        }
+        int[] p = {0xFFFFFFFF, 0xFFEF5350, 0xFFFFCA28, 0xFF66BB6A, 0xFF42A5F5, 0xFFAB47BC, 0};
+        int by = y + 24 * c + 3;
+        for (int i = 0; i < p.length; i++) {
+            final int col = p[i];
+            drawRect(x0 + i * 16, by, x0 + i * 16 + 13, by + 12, col == 0 ? 0xFF555555 : col);
+            if (brush == col) drawRect(x0 + i * 16, by + 13, x0 + i * 16 + 13, by + 15, 0xFFFFFFFF);
+            zone(x0 + i * 16, by, 13, 12, () -> brush = col);
+        }
+        button("Toza", x0 + 114, by, 28, 0xC62828, () -> canvas = new int[20][24]);
+    }
+
+    private void stopwatch(int y) {
+        long ms = watchStart > 0 ? System.currentTimeMillis() - watchStart : -watchStart;
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(sx + sw / 2.0F, y + 30, 0);
+        GlStateManager.scale(2.5F, 2.5F, 1);
+        String s = String.format("%02d:%02d.%d", ms / 60000, ms / 1000 % 60, ms / 100 % 10);
+        text(s, -fontRenderer.getStringWidth(s) / 2, 0, 0xFFFFFF);
+        GlStateManager.popMatrix();
+        wide(watchStart > 0 ? "To'xtatish" : "Boshlash", y + 70, watchStart > 0 ? 0xC62828 : 0x2E7D32,
+                () -> watchStart = watchStart > 0 ? watchStart - System.currentTimeMillis() : System.currentTimeMillis() + watchStart);
+        wide("Nolga qaytarish", y + 90, 0x616161, () -> watchStart = 0);
+    }
+
+    private void game2048(int y) {
+        text("Hisob: " + g2048.score + (g2048.over ? "  Tugadi!" : ""), sx + 5, y, 0xFFFFFF);
+        int c = (sw - 8) / 4, x0 = sx + 4;
+        for (int i = 0; i < 16; i++) {
+            int v = g2048.cells[i], px = x0 + (i % 4) * c, py = y + 11 + (i / 4) * c;
+            drawRect(px + 1, py + 1, px + c - 1, py + c - 1, v == 0 ? 0xFF3A3F4B : 0xFF000000 | (0xEEC27A - Integer.numberOfTrailingZeros(v) * 0x000C08));
+            if (v > 0) text("" + v, px + (c - fontRenderer.getStringWidth("" + v)) / 2, py + c / 2 - 4, 0x222222);
+        }
+        int by = y + 14 + 4 * c, m = sx + sw / 2;
+        button("\u25b2", m - 16, by, 32, 0x455A64, () -> g2048.move(0));
+        button("\u25c0", m - 50, by + 15, 32, 0x455A64, () -> g2048.move(3));
+        button("\u25bc", m - 16, by + 15, 32, 0x455A64, () -> g2048.move(2));
+        button("\u25b6", m + 18, by + 15, 32, 0x455A64, () -> g2048.move(1));
+        button("Qayta", m + 18, by, 36, 0x2E7D32, () -> g2048 = new Games.Game2048());
+    }
+
+    private void flappy(int y, int bottom) {
+        int h = bottom - y - 18;
+        flappy.update(sw, h);
+        drawRect(sx, y, sx + sw, y + h, 0xFF4FC3F7);
+        int gx = sx + (int) flappy.pipe, gap = y + flappy.gap;
+        if (gx < sx + sw - 14 && gx >= sx) {
+            drawRect(gx, y, gx + 14, gap, 0xFF388E3C);
+            drawRect(gx, gap + 48, gx + 14, y + h, 0xFF388E3C);
+        }
+        int by = y + (int) flappy.y;
+        drawRect(sx + 24, by, sx + 32, by + 8, 0xFFFFEB3B);
+        drawRect(sx + 30, by + 2, sx + 35, by + 5, 0xFFFF7043);
+        text("Hisob: " + flappy.score + (flappy.over ? "  Tugadi!" : ""), sx + 4, y + 3, 0xFFFFFF);
+        zone(sx, y, sw, h, flappy::jump);
+        wide(flappy.over ? "Qayta" : "Uchish", bottom - 15, 0x2E7D32, () -> {
+            if (flappy.over) flappy = new Games.Flappy();
+            else flappy.jump();
+        });
     }
 
     // ---------- input ----------
@@ -960,6 +1154,9 @@ public class GuiPhone extends GuiScreen {
     protected void mouseClicked(int x, int y, int button) throws IOException {
         for (GuiTextField f : shown) f.mouseClicked(x, y, button);
         if (button != 0) return;
+        lastX = x;
+        lastY = y;
+        looking = !big && (x < bodyX - 4 || x > bodyX + bodyW + 4);
         List<Zone> copy = new ArrayList<>(zones);
         // the zone registered last lies on top
         for (int i = copy.size() - 1; i >= 0; i--) {
@@ -971,8 +1168,25 @@ public class GuiPhone extends GuiScreen {
         }
     }
 
+    /** Dragging outside the phone turns the head; dragging on the drawing app paints. */
+    @Override
+    protected void mouseClickMove(int x, int y, int button, long time) {
+        if (looking) mc.player.turn((x - lastX) * 8, (lastY - y) * 8);
+        else if (app.equals("draw")) {
+            for (Zone z : new ArrayList<>(zones)) {
+                if (x >= z.x && x < z.x + z.w && y >= z.y && y < z.y + z.h && z.h < 10) z.run.run();
+            }
+        }
+        lastX = x;
+        lastY = y;
+    }
+
     @Override
     protected void keyTyped(char c, int key) throws IOException {
+        if (key == Hand.KEY.getKeyCode()) {
+            mc.displayGuiScreen(null);
+            return;
+        }
         for (GuiTextField f : shown) {
             if (f.isFocused() && f.textboxKeyTyped(c, key)) return;
         }
