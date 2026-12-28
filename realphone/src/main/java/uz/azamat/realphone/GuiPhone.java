@@ -365,9 +365,11 @@ public class GuiPhone extends GuiScreen {
             }
         }
         int cols = model.smart() ? 4 : 3, cell = sw / cols;
+        // shrink the rows when the game window is low (big GUI scale)
+        int rows = (apps.size() + cols - 1) / cols, rowH = Math.min(37, (sy + sh - 15 - y) / rows);
         for (int i = 0; i < apps.size(); i++) {
             final String id = apps.get(i)[0];
-            int bx = sx + (i % cols) * cell, by = y + 3 + (i / cols) * 37;
+            int bx = sx + (i % cols) * cell, by = y + 2 + (i / cols) * rowH;
             icon(iconOf(id), bx + (cell - 24) / 2, by, 24);
             String n = cut(apps.get(i)[1], cell);
             GlStateManager.pushMatrix();
@@ -375,7 +377,7 @@ public class GuiPhone extends GuiScreen {
             GlStateManager.scale(0.75F, 0.75F, 1);
             text(n, -fontRenderer.getStringWidth(n) / 2, 0, 0xFFFFFF);
             GlStateManager.popMatrix();
-            zone(bx, by, cell, 35, () -> open(id));
+            zone(bx, by, cell, rowH, () -> open(id));
         }
     }
 
@@ -567,7 +569,9 @@ public class GuiPhone extends GuiScreen {
             wide("Efirni tugatish", y + 30, 0xC62828, () -> Net.send("live_stop"));
             button("Tezlik: " + ClientProxy.fpsLimit + " fps", sx + 6, y + 47, sw - 12, 0x455A64,
                     () -> ClientProxy.fpsLimit = ClientProxy.fpsLimit >= 8 ? 3 : ClientProxy.fpsLimit >= 5 ? 8 : 5);
-            comments(l, y + 65, bottom);
+            wide("O'zim ko'rish (sinov)", y + 64, 0x1976D2,
+                    () -> Net.send("watch", ClientProxy.state.getString("name")));
+            comments(l, y + 82, bottom);
         } else {
             wide("\u25cf Jonli efir boshlash", y + 2, 0xC62828, () -> Net.send("live_start"));
             if (lives.tagCount() == 0) center("Hozir efir yo'q", y + 30, 0x9AA4B2);
