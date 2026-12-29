@@ -58,6 +58,7 @@ public class AimClient {
     private static boolean jumped;
     private static boolean jumpWasDown = true;
     private static int ignoreUntil;
+    private static EntityPlayer lastPlayer;
 
     private static EntityCannon aimedBy(EntityPlayer player) {
         if (player.ticksExisted < ignoreUntil) {
@@ -112,6 +113,12 @@ public class AimClient {
             cannonId = -1;
             return;
         }
+        // after death or rejoining, the tick count starts again from zero
+        if (mc.player != lastPlayer) {
+            lastPlayer = mc.player;
+            ignoreUntil = 0;
+            stop(mc);
+        }
         boolean lock = false;
         while (LOCK.isPressed()) {
             lock = true;
@@ -127,6 +134,7 @@ public class AimClient {
         }
         if (cannonId != cannon.getEntityId() || (camera != null && camera.world != mc.world)) {
             stop(mc);
+            mode = LOOK;
             start(mc, cannon);
         } else if (next) {
             mode = (mode + 1) % 3;

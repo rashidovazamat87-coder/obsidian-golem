@@ -285,7 +285,14 @@ public class EntityCannon extends Entity {
 
     /** Angles worked out by the aiming player's game from the target on the ground. */
     void aim(EntityPlayer player, float yaw, float pitch, boolean lock, boolean fire) {
-        if (getAimerId() != player.getEntityId() || fuse > 0 || Float.isNaN(yaw) || Float.isNaN(pitch)) {
+        if (getAimerId() != player.getEntityId()) {
+            return;
+        }
+        if (fuse > 0 || Float.isNaN(yaw) || Float.isNaN(pitch)) {
+            // the barrel stays still while the fuse burns, but leaving must still work
+            if (lock) {
+                dataManager.set(AIMER, -1);
+            }
             return;
         }
         rotationYaw = MathHelper.wrapDegrees(yaw);
@@ -392,6 +399,13 @@ public class EntityCannon extends Entity {
                 dataManager.set(AIMER, -1);
                 tell(player, "Nishon rejimi o'chdi.");
             } else {
+                // one cannon at a time, or the game keeps aiming the old one
+                for (EntityCannon other : world.getEntitiesWithinAABB(EntityCannon.class,
+                        player.getEntityBoundingBox().grow(32.0D))) {
+                    if (other.getAimerId() == player.getEntityId()) {
+                        other.dataManager.set(AIMER, -1);
+                    }
+                }
                 dataManager.set(AIMER, player.getEntityId());
                 tell(player, "Nishon rejimi yoqildi. B: rejimni almashtirish.");
             }

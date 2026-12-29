@@ -12,7 +12,7 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.registry.EntityEntry;
 import net.minecraftforge.fml.common.registry.EntityEntryBuilder;
 
-@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.5", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = CannonMod.MODID, name = "CannonMod", version = "3.0.6", acceptedMinecraftVersions = "[1.12.2]")
 @Mod.EventBusSubscriber(modid = CannonMod.MODID)
 public class CannonMod {
     public static final String MODID = "cannonmod2";
