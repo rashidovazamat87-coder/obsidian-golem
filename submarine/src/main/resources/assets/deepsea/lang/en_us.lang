@@ -1,0 +1,11 @@
+itemGroup.deepsea=DeepSea
+entity.deepsea.submarine.name=Suv osti kemasi
+item.deepsea.submarine.name=Suv osti kemasi
+tile.deepsea.hull.name=Kema devori
+tile.deepsea.deck.name=Kema poli
+tile.deepsea.porthole.name=Illyuminator
+tile.deepsea.pipe.name=Quvurlar
+tile.deepsea.gear.name=Mexanizm
+tile.deepsea.gauge.name=Asbob
+tile.deepsea.hatch.name=Lyuk
+tile.deepsea.helm.name=Rul
