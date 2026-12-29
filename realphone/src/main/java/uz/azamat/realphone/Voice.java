@@ -5,6 +5,9 @@ import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.LinkedList;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.TargetDataLine;
 import net.minecraftforge.fml.common.FMLLog;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.openal.AL10;
@@ -22,6 +25,10 @@ public class Voice {
     static int level;
 
     private static Object device;
+    private static TargetDataLine line;
+    private static int lineRate;
+    private static boolean heard;
+    private static long startedAt;
     private static Class<?> alc10, alc11;
     private static final ByteArrayOutputStream memo = new ByteArrayOutputStream();
     private static int source = -1, frameId;
@@ -37,30 +44,71 @@ public class Voice {
         throw new NoSuchMethodException(name);
     }
 
+    private static boolean running() {
+        return device != null || line != null;
+    }
+
     static boolean start() {
-        if (device != null) return true;
+        if (running()) return true;
+        heard = false;
+        startedAt = System.currentTimeMillis();
+        error = "";
+        if (openAl() || javaSound()) return true;
+        error = "Mikrofon ochilmadi: telefon sozlamalaridan launcherga ruxsat bering";
+        return false;
+    }
+
+    private static boolean openAl() {
         try {
             alc10 = Class.forName("org.lwjgl.openal.ALC10");
             alc11 = Class.forName("org.lwjgl.openal.ALC11");
             Object d = find(alc11, "alcCaptureOpenDevice", 4).invoke(null, null, RATE, AL10.AL_FORMAT_MONO16, RATE);
-            if (d == null || (d instanceof Long && (Long) d == 0L)) {
-                error = "Mikrofon ochilmadi: launcherga ruxsat bering";
-                return false;
-            }
+            if (d == null || (d instanceof Long && (Long) d == 0L)) return false;
             find(alc11, "alcCaptureStart", 1).invoke(null, d);
             device = d;
-            error = "";
+            FMLLog.log.info("Microphone: OpenAL");
             return true;
         } catch (Throwable t) {
-            FMLLog.log.error("Microphone failed", t);
-            error = "Bu launcherda mikrofon ishlamadi";
+            FMLLog.log.error("OpenAL microphone failed", t);
             return false;
         }
+    }
+
+    /** Android launchers often provide the microphone through Java Sound only. */
+    private static boolean javaSound() {
+        for (int rate : new int[] {48000, 44100, 16000, 8000}) {
+            try {
+                AudioFormat format = new AudioFormat(rate, 16, 1, true, false);
+                TargetDataLine l = AudioSystem.getTargetDataLine(format);
+                l.open(format, rate);
+                l.start();
+                line = l;
+                lineRate = rate;
+                FMLLog.log.info("Microphone: Java Sound " + rate);
+                return true;
+            } catch (Throwable t) {
+                FMLLog.log.info("Java Sound microphone " + rate + " unavailable: " + t);
+            }
+        }
+        return false;
     }
 
     static void stop() {
         micOn = recording = false;
         level = 0;
+        close();
+    }
+
+    private static void close() {
+        if (line != null) {
+            try {
+                line.stop();
+                line.close();
+            } catch (Throwable t) {
+                FMLLog.log.error("Microphone close failed", t);
+            }
+            line = null;
+        }
         if (device == null) return;
         try {
             find(alc11, "alcCaptureStop", 1).invoke(null, device);
@@ -69,6 +117,45 @@ public class Voice {
             FMLLog.log.error("Microphone close failed", t);
         }
         device = null;
+    }
+
+    /** OpenAL gave nothing: switch to Java Sound, or say what to do. */
+    private static void fallback() {
+        startedAt = System.currentTimeMillis();
+        if (device != null) {
+            close();
+            if (javaSound()) return;
+            stop();
+            error = "Mikrofon ishlamadi: launcherga mikrofon ruxsatini bering";
+        } else {
+            heard = true; // warn once
+            error = "Ovoz kelmayapti: launcherga mikrofon ruxsatini bering";
+        }
+        ClientProxy.notifyUser(error);
+    }
+
+    /** LWJGL 3 has several overloads with three arguments; only the ByteBuffer one fits. */
+    private static Method captureMethod() throws NoSuchMethodException {
+        for (Method m : alc11.getMethods()) {
+            Class<?>[] t = m.getParameterTypes();
+            if (m.getName().equals("alcCaptureSamples") && t.length == 3 && t[1] == ByteBuffer.class) return m;
+        }
+        throw new NoSuchMethodException("alcCaptureSamples");
+    }
+
+    private static short[] readLine() {
+        int count = lineRate / 10;
+        if (line.available() < count * 2) return null;
+        byte[] in = new byte[count * 2];
+        int got = line.read(in, 0, in.length);
+        if (got < in.length) return null;
+        short[] s = new short[PACKET];
+        for (int i = 0; i < PACKET; i++) {
+            int from = i * count / PACKET, to = Math.max(from + 1, (i + 1) * count / PACKET), sum = 0;
+            for (int j = from; j < to; j++) sum += (short) ((in[j * 2] & 255) | (in[j * 2 + 1] << 8));
+            s[i] = (short) (sum / (to - from));
+        }
+        return s;
     }
 
     private static int available() throws Exception {
@@ -87,24 +174,30 @@ public class Voice {
     /** Returns 0.1 s of 16 bit samples, or null if not enough has been recorded yet. */
     private static short[] read() {
         try {
+            if (line != null) return measure(readLine());
             if (available() < PACKET) return null;
             ByteBuffer b = BufferUtils.createByteBuffer(PACKET * 2);
-            find(alc11, "alcCaptureSamples", 3).invoke(null, device, b, PACKET);
+            captureMethod().invoke(null, device, b, PACKET);
             b.order(ByteOrder.nativeOrder());
             short[] s = new short[PACKET];
-            int peak = 0;
-            for (int i = 0; i < PACKET; i++) {
-                s[i] = b.getShort(i * 2);
-                peak = Math.max(peak, Math.abs(s[i]));
-            }
-            level = peak * 100 / 32768;
-            return s;
+            for (int i = 0; i < PACKET; i++) s[i] = b.getShort(i * 2);
+            return measure(s);
         } catch (Throwable t) {
             FMLLog.log.error("Microphone read failed", t);
             error = "Mikrofondan o'qib bo'lmadi";
-            stop();
+            if (device != null) fallback();
+            else stop();
             return null;
         }
+    }
+
+    private static short[] measure(short[] s) {
+        if (s == null) return null;
+        int peak = 0;
+        for (short v : s) peak = Math.max(peak, Math.abs(v));
+        level = peak * 100 / 32768;
+        if (peak > 0) heard = true;
+        return s;
     }
 
     // G.711 mu-law: halves the traffic
@@ -150,9 +243,10 @@ public class Voice {
             micOn = false;
             if (!recording) stop();
         }
-        if (device == null) return;
+        if (!running()) return;
+        if (!heard && System.currentTimeMillis() - startedAt > 3000) fallback();
         short[] s;
-        while (device != null && (s = read()) != null) {
+        while (running() && (s = read()) != null) {
             byte[] u = new byte[s.length];
             for (int i = 0; i < s.length; i++) u[i] = encode(s[i]);
             if (recording && memo.size() < RATE * 10) memo.write(u, 0, u.length);
