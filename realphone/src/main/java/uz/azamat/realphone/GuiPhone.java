@@ -17,7 +17,11 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.GL11;
 
 /**
  * One screen for the whole phone. Every frame the current app draws itself and registers
@@ -115,6 +119,7 @@ public class GuiPhone extends GuiScreen {
     @Override
     public void initGui() {
         Keyboard.enableRepeatEvents(true);
+        fontRenderer = HdFont.get();
         fields.clear();
     }
 
@@ -183,7 +188,7 @@ public class GuiPhone extends GuiScreen {
     private String cut(String s, int w) { return fontRenderer.trimStringToWidth(s, w); }
 
     private void button(String label, int x, int y, int w, int bg, Runnable r) {
-        drawRect(x, y, x + w, y + 14, 0xFF000000 | bg);
+        round(x, y, w, 14, 6, 0xFF000000 | bg);
         String s = cut(label, w - 2);
         text(s, x + (w - fontRenderer.getStringWidth(s)) / 2, y + 3, 0xFFFFFF);
         zone(x, y, w, 14, r);
@@ -191,16 +196,49 @@ public class GuiPhone extends GuiScreen {
 
     private void wide(String label, int y, int bg, Runnable r) { button(label, sx + 6, y, sw - 12, bg, r); }
 
-    private void icon(String name, int x, int y, int size) {
-        GlStateManager.color(1, 1, 1, 1);
+    private void picture(String name, float x, float y, float w, float h, int argb) {
+        GlStateManager.color((argb >> 16 & 255) / 255F, (argb >> 8 & 255) / 255F, (argb & 255) / 255F, (argb >>> 24) / 255F);
         GlStateManager.enableBlend();
-        mc.getTextureManager().bindTexture(new ResourceLocation(RealPhone.ID, "textures/gui/" + name + ".png"));
-        drawModalRectWithCustomSizedTexture(x, y, 0, 0, size, size, size, size);
+        GlStateManager.alphaFunc(GL11.GL_GREATER, 0.004F);
+        mc.getTextureManager().bindTexture(new ResourceLocation(RealPhone.ID, "textures/ui/" + name + ".png"));
+        quad(x, y, w, h, 0, 0, 1, 1);
+        GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
+        GlStateManager.color(1, 1, 1, 1);
+    }
+
+    private void quad(float x, float y, float w, float h, float u0, float v0, float u1, float v1) {
+        Tessellator t = Tessellator.getInstance();
+        BufferBuilder q = t.getBuffer();
+        q.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
+        q.pos(x, y + h, 0).tex(u0, v1).endVertex();
+        q.pos(x + w, y + h, 0).tex(u1, v1).endVertex();
+        q.pos(x + w, y, 0).tex(u1, v0).endVertex();
+        q.pos(x, y, 0).tex(u0, v0).endVertex();
+        t.draw();
+    }
+
+    private void icon(String name, int x, int y, int size) { picture(name, x, y, size, size, 0xFFFFFFFF); }
+
+    /** A smooth rounded rectangle: the quarters of a circle stretched into nine parts. */
+    private void round(int x, int y, int w, int h, int radius, int argb) {
+        float r = Math.min(radius, Math.min(w, h) / 2.0F);
+        GlStateManager.color((argb >> 16 & 255) / 255F, (argb >> 8 & 255) / 255F, (argb & 255) / 255F, (argb >>> 24) / 255F);
+        GlStateManager.enableBlend();
+        GlStateManager.alphaFunc(GL11.GL_GREATER, 0.004F);
+        mc.getTextureManager().bindTexture(new ResourceLocation(RealPhone.ID, "textures/ui/round.png"));
+        float[] xs = {x, x + r, x + w - r, x + w}, ys = {y, y + r, y + h - r, y + h}, uv = {0, 0.5F, 0.5F, 1};
+        for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) {
+                quad(xs[i], ys[j], xs[i + 1] - xs[i], ys[j + 1] - ys[j], uv[i], uv[j], uv[i + 1], uv[j + 1]);
+            }
+        }
+        GlStateManager.alphaFunc(GL11.GL_GREATER, 0.1F);
+        GlStateManager.color(1, 1, 1, 1);
     }
 
     /** A list row with an icon. */
     private void row(String ic, String title, String note, int y, Runnable r) {
-        drawRect(sx + 3, y, sx + sw - 3, y + 22, 0xFF2A2F3A);
+        round(sx + 3, y, sw - 6, 22, 7, 0xE62A2F3A);
         if (ic != null) icon(ic, sx + 6, y + 3, 16);
         int x = sx + (ic != null ? 26 : 8);
         text(cut(title, sx + sw - x - 6), x, y + (note.isEmpty() ? 7 : 3), 0xFFFFFF);
@@ -216,8 +254,12 @@ public class GuiPhone extends GuiScreen {
             f.setMaxStringLength(max);
             fields.put(key, f);
         }
-        f.x = x;
-        f.y = y;
+        round(x - 1, y - 1, w + 2, 15, 6, f.isFocused() ? 0xFF4C9BFF : 0xFF4A5160);
+        round(x, y, w, 13, 5, 0xFF14171D);
+        f.setEnableBackgroundDrawing(false);
+        f.x = x + 4;
+        f.y = y + 3;
+        f.width = w - 8;
         f.drawTextBox();
         if (f.getText().isEmpty() && !f.isFocused()) text(cut(hint, w - 6), x + 4, y + 3, 0x777777);
         shown.add(f);
@@ -250,6 +292,15 @@ public class GuiPhone extends GuiScreen {
 
     @Override
     public void drawScreen(int mx, int my, float pt) {
+        framed = false;
+        drawPhone();
+        // the body goes on top so that the screen gets its rounded corners
+        if (framed) picture("body_" + model.id, bodyX - 4, bodyY - 4, bodyW + 8, bodyH + 8, 0xFFFFFFFF);
+    }
+
+    private boolean framed;
+
+    private void drawPhone() {
         zones.clear();
         shown.clear();
         ClientProxy.wantPreview = false;
@@ -270,14 +321,12 @@ public class GuiPhone extends GuiScreen {
             return;
         }
 
-        rounded(x - 2, y - 2, w + 4, h + 4, 0xFF000000 | model.color);
-        rounded(x + 1, y + 1, w - 2, h - 2, 0xFF0A0A0A);
-        drawRect(x + w + 2, y + 40, x + w + 4, y + 70, 0xFF000000 | model.color);
-        int[] wall = WALLPAPERS[Math.floorMod(me().getInteger("wall"), WALLPAPERS.length)];
-        if (model.smart()) drawGradientRect(sx, sy, sx + sw, sy + sh, 0xFF000000 | wall[0], 0xFF000000 | wall[1]);
+        framed = true;
+        drawRect(sx, sy, sx + sw, sy + sh, 0xFF000000);
+        int wall = Math.floorMod(me().getInteger("wall"), WALLPAPERS.length);
+        if (model.smart()) picture("wall" + wall, sx, sy, sw, sh, 0xFFFFFFFF);
         else drawRect(sx, sy, sx + sw, sy + sh, 0xFF2F4A2F);
         lookButtons(x - 58, y + h - 44);
-        drawRect(x + w / 2 - 12, y + 4, x + w / 2 + 12, y + 6, 0xFF333333);
 
         if (battery() <= 0) {
             mc.displayGuiScreen(null);
@@ -287,13 +336,13 @@ public class GuiPhone extends GuiScreen {
         zone(x + w + 1, y + 40, 8, 30, this::powerOff); // side power button
 
         // status bar; tapping it opens the control center
-        drawRect(sx, sy, sx + sw, sy + 11, 0xFF000000);
-        text(clock(), sx + 3, sy + 2, 0xFFFFFF);
+        drawRect(sx, sy, sx + sw, sy + 11, 0x66000000);
+        text(clock(), sx + 7, sy + 2, 0xFFFFFF);
         String op = me().hasKey("op") ? me().getString("op") : "SIM";
         if (me().getBoolean("net")) op += " \u21c5";
-        text(cut(op, sw - 74), sx + 34, sy + 2, 0xB0BEC5);
+        text(cut(op, sw - 74), sx + 36, sy + 2, 0xD5DDE5);
         String bat = battery() + "%";
-        text(bat, sx + sw - 3 - fontRenderer.getStringWidth(bat), sy + 2, battery() < 20 ? 0xFF5252 : 0x81C784);
+        text(bat, sx + sw - 7 - fontRenderer.getStringWidth(bat), sy + 2, battery() < 20 ? 0xFF5252 : 0x81C784);
         zone(sx, sy, sw, 11, () -> center = !center);
 
         int top = sy + 13, bottom = sy + sh - 16;
@@ -302,28 +351,20 @@ public class GuiPhone extends GuiScreen {
         else drawApp(top, bottom);
 
         // navigation bar
-        drawRect(sx, sy + sh - 14, sx + sw, sy + sh, 0xFF000000);
-        center("\u25cb", sy + sh - 11, 0xFFFFFF);
+        drawRect(sx, sy + sh - 14, sx + sw, sy + sh, 0x99000000);
+        center("\u25cb", sy + sh - 11, 0xE8ECF2);
         zone(sx + sw / 3, sy + sh - 14, sw / 3, 14, () -> open("home"));
-        text("\u25c0", sx + 12, sy + sh - 11, 0xFFFFFF);
+        text("\u25c0", sx + 14, sy + sh - 11, 0xE8ECF2);
         zone(sx, sy + sh - 14, sw / 3, 14, this::back);
-        text("\u25a1", sx + sw - 18, sy + sh - 11, 0xFFFFFF);
+        text("\u25a1", sx + sw - 20, sy + sh - 11, 0xE8ECF2);
         zone(sx + 2 * sw / 3, sy + sh - 14, sw / 3, 14, () -> center = !center);
 
         if (System.currentTimeMillis() < ClientProxy.toastUntil) {
             List<String> t = fontRenderer.listFormattedStringToWidth(ClientProxy.toast, sw - 16);
-            drawRect(sx + 3, sy + 13, sx + sw - 3, sy + 17 + t.size() * 10, 0xF01565C0);
+            round(sx + 4, sy + 13, sw - 8, 6 + t.size() * 10, 8, 0xF5263244);
             for (int i = 0; i < t.size(); i++) text(t.get(i), sx + 8, sy + 16 + i * 10, 0xFFFFFF);
         }
         GlStateManager.color(1, 1, 1, 1);
-    }
-
-    private void rounded(int x, int y, int w, int h, int c) {
-        drawRect(x + 3, y, x + w - 3, y + h, c);
-        drawRect(x + 1, y + 1, x + 3, y + h - 1, c);
-        drawRect(x + w - 3, y + 1, x + w - 1, y + h - 1, c);
-        drawRect(x, y + 3, x + 1, y + h - 3, c);
-        drawRect(x + w - 1, y + 3, x + w, y + h - 3, c);
     }
 
     /** Looking around for launchers where dragging is awkward. */
@@ -365,7 +406,7 @@ public class GuiPhone extends GuiScreen {
         for (int i = 0; i < t.length; i++) {
             final String key = t[i][0];
             int bx = sx + 4 + (i % 2) * (sw / 2 - 2), by = y + 14 + (i / 2) * 30;
-            drawRect(bx, by, bx + sw / 2 - 6, by + 26, me().getBoolean(key) ? 0xFF1E88E5 : 0xFF37404F);
+            round(bx, by, sw / 2 - 6, 26, 10, me().getBoolean(key) ? 0xFF1E88E5 : 0xD937404F);
             icon(t[i][1], bx + 4, by + 5, 16);
             text(t[i][2], bx + 23, by + 9, 0xFFFFFF);
             zone(bx, by, sw / 2 - 6, 26, () -> Net.send("toggle", key));
@@ -485,20 +526,69 @@ public class GuiPhone extends GuiScreen {
         apps.add(new String[]{"settings", "Sozlama"});
         if (!model.smart()) apps.add(new String[]{"snake", "Ilon"});
         if (model.smart()) apps.add(new String[]{"games", "O'yinlar"});
-        int cols = model.smart() ? (apps.size() > 20 ? 5 : 4) : 3, cell = sw / cols;
-        // shrink the rows when the game window is low (big GUI scale)
-        int rows = (apps.size() + cols - 1) / cols, rowH = Math.min(37, (sy + sh - 15 - y) / rows);
+        if (!model.smart()) {
+            grid(apps, y + 2, 3, (sy + sh - 15 - y) / ((apps.size() + 2) / 3));
+            return;
+        }
+        List<String[]> dock = new ArrayList<>();
+        for (String id : new String[]{"phone", "sms", "camera", "settings"}) {
+            for (int i = 0; i < apps.size(); i++) {
+                if (apps.get(i)[0].equals(id)) dock.add(apps.remove(i));
+            }
+        }
+        int dockY = sy + sh - 45, space = dockY - 11 - y;
+        // the clock widget is dropped when the game window is too low for it
+        if (space >= 130) {
+            round(sx + 6, y + 2, sw - 12, 36, 12, 0x73000000);
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(sx + 13, y + 7, 0);
+            GlStateManager.scale(2.0F, 2.0F, 1);
+            text(clock(), 0, 0, 0xFFFFFF);
+            GlStateManager.popMatrix();
+            String op = me().hasKey("op") ? me().getString("op") : "SIM yo'q";
+            small(op, sx + 13, y + 27, 0xD5DDE5);
+            icon("weather", sx + sw - 38, y + 8, 24);
+            y += 42;
+            space -= 42;
+        }
+        int rows = Math.max(2, Math.min(4, space / 32)), rowH = Math.min(38, space / rows), per = rows * 4;
+        int pages = (apps.size() + per - 1) / per;
+        page = Math.max(0, Math.min(page, pages - 1));
+        grid(apps.subList(page * per, Math.min(apps.size(), (page + 1) * per)), y + 2, 4, rowH);
+        for (int i = 0; i < pages; i++) {
+            final int p = i;
+            int px = sx + sw / 2 - pages * 6 + i * 12;
+            round(px + 3, dockY - 8, 5, 5, 3, i == page ? 0xFFFFFFFF : 0x70FFFFFF);
+            zone(px, dockY - 11, 12, 10, () -> page = p);
+        }
+        if (page > 0) button("<", sx + 6, dockY - 12, 20, 0x2A2F3A, () -> page--);
+        if (page < pages - 1) button(">", sx + sw - 26, dockY - 12, 20, 0x2A2F3A, () -> page++);
+        round(sx + 5, dockY, sw - 10, 29, 12, 0x80101318);
+        int cell = (sw - 10) / 4;
+        for (int i = 0; i < dock.size(); i++) {
+            final String id = dock.get(i)[0];
+            icon(iconOf(id), sx + 5 + i * cell + (cell - 23) / 2, dockY + 3, 23);
+            zone(sx + 5 + i * cell, dockY, cell, 29, () -> open(id));
+        }
+    }
+
+    private void small(String s, float cx, float y, int color) {
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(cx, y, 0);
+        GlStateManager.scale(0.75F, 0.75F, 1);
+        text(s, 0, 0, color);
+        GlStateManager.popMatrix();
+    }
+
+    private void grid(List<String[]> apps, int y, int cols, int rowH) {
+        int cell = sw / cols;
         for (int i = 0; i < apps.size(); i++) {
             final String id = apps.get(i)[0];
-            int bx = sx + (i % cols) * cell, by = y + 2 + (i / cols) * rowH;
-            int is = Math.min(24, rowH - 9);
+            int bx = sx + (i % cols) * cell, by = y + (i / cols) * rowH;
+            int is = Math.min(26, rowH - 9);
             icon(iconOf(id), bx + (cell - is) / 2, by, is);
-            String n = cut(apps.get(i)[1], cell);
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(bx + cell / 2.0F, by + is + 1, 0);
-            GlStateManager.scale(0.75F, 0.75F, 1);
-            text(n, -fontRenderer.getStringWidth(n) / 2, 0, 0xFFFFFF);
-            GlStateManager.popMatrix();
+            String n = cut(apps.get(i)[1], cell * 4 / 3);
+            small(n, bx + (cell - fontRenderer.getStringWidth(n) * 0.75F) / 2, by + is + 1, 0xFFFFFF);
             zone(bx, by, cell, rowH, () -> open(id));
         }
     }
@@ -765,7 +855,7 @@ public class GuiPhone extends GuiScreen {
         for (int i = page * per; i < Math.min(ops.tagCount(), page * per + per); i++, yy += 24) {
             NBTTagCompound op = ops.getCompoundTagAt(i);
             String name = op.getString("name");
-            drawRect(sx + 3, yy, sx + sw - 3, yy + 22, 0xFF000000 | op.getInteger("color"));
+            round(sx + 3, yy, sw - 6, 22, 7, 0xFF000000 | op.getInteger("color"));
             text(name, sx + 9, yy + 3, 0xFFFFFF);
             text(list(op, "tariffs", 10).tagCount() + " ta tarif", sx + 9, yy + 13, 0xEEEEEE);
             zone(sx + 3, yy, sw - 6, 22, () -> {
@@ -786,7 +876,7 @@ public class GuiPhone extends GuiScreen {
         }
         NBTTagCompound op = me().hasKey("op") ? Data.find(ops, me().getString("op")) : null;
         if (sub.equals("") && op != null) {
-            drawRect(sx + 3, y, sx + sw - 3, y + 66, 0xFF000000 | op.getInteger("color"));
+            round(sx + 3, y, sw - 6, 66, 9, 0xFF000000 | op.getInteger("color"));
             center(op.getString("name"), y + 4, 0xFFFFFF);
             center("Nomer: " + me().getString("number"), y + 16, 0xFFFFFF);
             center("Tarif: " + me().getString("tariff") + " (" + me().getLong("days") + " kun)", y + 28, 0xFFFFFF);
@@ -975,7 +1065,7 @@ public class GuiPhone extends GuiScreen {
     }
 
     private void calculator(int y) {
-        drawRect(sx + 5, y + 2, sx + sw - 5, y + 24, 0xFF000000);
+        round(sx + 5, y + 2, sw - 10, 22, 8, 0xFF000000);
         String shownText = calc.isEmpty() ? "0" : calc;
         text(shownText, sx + sw - 9 - fontRenderer.getStringWidth(shownText), y + 9, 0xFFFFFF);
         String[] k = {"7", "8", "9", "/", "4", "5", "6", "*", "1", "2", "3", "-", "C", "0", ".", "+", "<", "="};
@@ -1033,7 +1123,7 @@ public class GuiPhone extends GuiScreen {
             final int idx = i;
             List<String> l = fontRenderer.listFormattedStringToWidth(n.getStringTagAt(i), sw - 30);
             if (yy + l.size() * 10 > bottom) break;
-            drawRect(sx + 3, yy - 1, sx + sw - 3, yy + l.size() * 10 + 1, 0xFF4E4420);
+            round(sx + 3, yy - 1, sw - 6, l.size() * 10 + 2, 5, 0xF04E4420);
             for (int k = 0; k < l.size(); k++) text(l.get(k), sx + 6, yy + 1 + k * 10, 0xFFF59D);
             button("x", sx + sw - 19, yy - 1, 14, 0xC62828, () -> Net.send("note_del", "" + idx));
             yy += Math.max(16, l.size() * 10 + 4);

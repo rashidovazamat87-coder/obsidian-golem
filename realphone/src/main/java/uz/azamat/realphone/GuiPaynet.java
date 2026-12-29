@@ -13,6 +13,7 @@ public class GuiPaynet extends GuiScreen {
     public void initGui() {
         Keyboard.enableRepeatEvents(true);
         String old = number == null ? ClientProxy.state.getCompoundTag("me").getString("number") : number.getText();
+        fontRenderer = HdFont.get();
         number = new GuiTextField(0, fontRenderer, width / 2 - 70, 60, 140, 18);
         number.setMaxStringLength(12);
         number.setText(old);

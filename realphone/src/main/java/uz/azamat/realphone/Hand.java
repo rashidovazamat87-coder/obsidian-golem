@@ -189,7 +189,7 @@ public class Hand {
         if (System.currentTimeMillis() < ClientProxy.toastUntil) {
             GlStateManager.translate(0, 0, 0.8F);
             rect(3, 20, 97, 36, 0x1565C0, 0);
-            label(mc.fontRenderer.trimStringToWidth(ClientProxy.toast, 90), 24, 0xFFFFFF);
+            label(HdFont.get().trimStringToWidth(ClientProxy.toast, 90), 24, 0xFFFFFF);
         }
     }
 
@@ -213,7 +213,7 @@ public class Hand {
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, 0, 0.3F);
         GlStateManager.color(1, 1, 1, 1);
-        Minecraft.getMinecraft().getTextureManager().bindTexture(new ResourceLocation(RealPhone.ID, "textures/gui/" + name + ".png"));
+        Minecraft.getMinecraft().getTextureManager().bindTexture(new ResourceLocation(RealPhone.ID, "textures/ui/" + name + ".png"));
         ClientProxy.quad(x, y, size, size, 0, 1, 1, 0);
         GlStateManager.popMatrix();
     }
@@ -222,7 +222,7 @@ public class Hand {
         Minecraft mc = Minecraft.getMinecraft();
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, 0, 0.6F);
-        mc.fontRenderer.drawString(s, 50 - mc.fontRenderer.getStringWidth(s) / 2, y, color);
+        HdFont.get().drawString(s, 50 - HdFont.get().getStringWidth(s) / 2, y, color);
         GlStateManager.popMatrix();
         GlStateManager.color(1, 1, 1, 1);
     }
