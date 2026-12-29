@@ -30,7 +30,7 @@ import net.minecraftforge.fml.common.network.NetworkRegistry;
 import net.minecraftforge.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 import net.minecraftforge.fml.relauncher.Side;
 
-@Mod(modid = RealPhone.ID, name = "RealPhone", version = "4.0", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = RealPhone.ID, name = "RealPhone", version = "4.1", acceptedMinecraftVersions = "[1.12.2]")
 @Mod.EventBusSubscriber(modid = RealPhone.ID)
 public class RealPhone {
     public static final String ID = "realphone";
