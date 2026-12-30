@@ -43,7 +43,7 @@ final class Interior {
         // cargo: four double chests
         for (int z = 2; z <= 5; z++) {
             boolean trapped = z >= 4;
-            BlockChest chest = trapped ? Blocks.TRAPPED_CHEST : Blocks.CHEST;
+            net.minecraft.block.Block chest = trapped ? Blocks.TRAPPED_CHEST : Blocks.CHEST;
             put(w, x0 + 1, 65, z, chest.getDefaultState().withProperty(BlockChest.FACING, EnumFacing.EAST));
             put(w, x0 + 7, 65, z, chest.getDefaultState().withProperty(BlockChest.FACING, EnumFacing.WEST));
         }
