@@ -17,7 +17,6 @@ import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.ForgeChunkManager;
 import net.minecraftforge.common.util.ITeleporter;
-import net.minecraftforge.event.entity.player.PlayerEvent.BreakSpeed;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
@@ -165,6 +164,13 @@ public class Server {
             if (p.dimension == DeepSea.DIM && slotAt(p.posX) == slot) return true;
         }
         return false;
+    }
+
+    /** Otherwise the game would carry the submarine away with a player who leaves while steering. */
+    @SubscribeEvent
+    public void logout(net.minecraftforge.fml.common.gameevent.PlayerEvent.PlayerLoggedOutEvent e) {
+        if (e.player.getRidingEntity() instanceof EntitySubmarine) e.player.dismountRidingEntity();
+        TASKS.remove(e.player.getUniqueID());
     }
 
     static void reset() {
