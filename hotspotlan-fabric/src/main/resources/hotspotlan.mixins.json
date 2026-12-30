@@ -1,0 +1,2 @@
+{ "required": true, "package": "uz.azamat.hotspotlan.mixin", "compatibilityLevel": "JAVA_17",
+  "client": ["JoinMultiplayerScreenAccessor"], "injectors": { "defaultRequire": 1 } }
