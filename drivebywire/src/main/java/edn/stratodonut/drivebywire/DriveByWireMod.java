@@ -1,6 +1,9 @@
 package edn.stratodonut.drivebywire;
 
 import com.mojang.logging.LogUtils;
+import edn.stratodonut.drivebywire.wire.ShipWireNetworkManager;
+import kotlin.Unit;
+import org.valkyrienskies.mod.common.ValkyrienSkiesMod;
 import com.simibubi.create.foundation.data.CreateRegistrate;
 import com.simibubi.create.foundation.item.ItemDescription;
 import net.createmod.catnip.lang.FontHelper;
@@ -21,6 +24,11 @@ public class DriveByWireMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        // VS2 2.4 only saves attachments that were registered
+        ValkyrienSkiesMod.getVsCore().registerAttachment(ShipWireNetworkManager.class, builder -> {
+            builder.useLegacySerializer();
+            return Unit.INSTANCE;
+        });
         WireCreativeTabs.register();
         WireBlocks.register();
         WireBlockEntities.register();
