@@ -1,0 +1,32 @@
+name: Build Drive-By-Wire
+on:
+  workflow_dispatch:
+  push:
+    paths: ['drivebywire/**', '.github/workflows/drivebywire.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: drivebywire
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.12.1' }
+      - run: python3 tools/fetch_libs.py
+      - run: gradle build --no-daemon --stacktrace
+      - name: Show APIs when the build fails
+        if: failure()
+        run: |
+          CP=$(find libs ~/.gradle .gradle -name '*.jar' 2>/dev/null | grep -iE 'valkyr|vs-core|/api|impl' | tr '\n' ':')
+          for c in org.valkyrienskies.mod.common.VSGameUtilsKt org.valkyrienskies.core.api.ships.LoadedServerShip org.valkyrienskies.core.api.ships.Ship org.valkyrienskies.mod.common.ValkyrienSkiesMod; do
+            javap -cp "$CP" $c || true
+          done
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create drivebywire-${{ github.run_number }} build/libs/*.jar --title "Drive-By-Wire Create 6 build ${{ github.run_number }}" --notes "Fabric 1.20.1, Create 6.0.8.1, VS2 2.4.11"
