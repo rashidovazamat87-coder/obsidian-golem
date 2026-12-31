@@ -15,13 +15,10 @@ import java.nio.file.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
- * Writes <game dir>/valdroid-helper/log_<time>.txt: the launcher environment, what the
- * Valdroid jar contains, a load attempt for every ARM64 library in it, and every related
- * log line or error until the game closes.
+ * Puts the Krunch library of the installed Valdroid where Android lets the game load it,
+ * and records the result and every related error in <game dir>/valdroid-helper.
  */
 public class Helper implements PreLaunchEntrypoint {
     private static PrintWriter out;
@@ -77,74 +74,45 @@ public class Helper implements PreLaunchEntrypoint {
     }
 
     private static void libraries() throws IOException {
-        line("=== VALDROID ICHIDAGI FAYLLAR ===");
+        line("=== KRUNCH KUTUBXONASINI JOYIGA QO'YISH ===");
         Optional<ModContainer> mod = FabricLoader.getInstance().getModContainer("vs_android");
-        if (mod.isEmpty()) return;
-        List<Path> found = new ArrayList<>();
-        Path out2 = dir.resolve("libs");
-        for (Path root : mod.get().getRootPaths()) {
-            List<Path> files;
-            try (Stream<Path> walk = Files.walk(root)) {
-                files = walk.filter(Files::isRegularFile).toList();
-            }
-            for (Path f : files) {
-                String name = root.relativize(f).toString();
-                line(name + " (" + Files.size(f) + ")");
-                if (name.endsWith(".json")) {
-                    line(Files.readString(f));
-                } else if (name.endsWith(".jar")) {
-                    try (ZipInputStream zip = new ZipInputStream(Files.newInputStream(f))) {
-                        for (ZipEntry e; (e = zip.getNextEntry()) != null; ) {
-                            if (e.isDirectory()) continue;
-                            line("  " + name + "!" + e.getName());
-                            if (e.getName().contains(".so")) extract(zip.readAllBytes(), out2, e.getName(), found);
-                        }
-                    }
-                } else if (name.contains(".so")) {
-                    extract(Files.readAllBytes(f), out2, name, found);
-                }
-            }
+        if (mod.isEmpty()) {
+            line("Valdroid o'rnatilmagan, hech narsa qilinmadi.");
+            return;
         }
-        load(found);
-    }
-
-    /** Copies one library out of the jar, only if it is built for 64-bit ARM. */
-    private static void extract(byte[] data, Path to, String name, List<Path> found) throws IOException {
-        boolean arm64 = data.length > 20 && data[0] == 0x7f && data[1] == 'E' && data[18] == (byte) 183;
-        line("  -> " + name + (arm64 ? " ARM64" : " boshqa tizim uchun"));
-        if (!arm64) return;
-        Path target = to.resolve(name.replace('\\', '/').replace("/", "_")).normalize();
-        if (!target.startsWith(to)) return;
-        // Keep the original file name in its own folder so the linker sees the right soname.
-        String file = name.substring(name.lastIndexOf('/') + 1);
-        target = target.resolveSibling(target.getFileName() + ".d").resolve(file);
-        Files.createDirectories(target.getParent());
-        Files.write(target, data);
-        found.add(target);
-    }
-
-    private static void load(List<Path> libs) {
-        line("=== KUTUBXONALARNI YUKLAB KO'RISH (" + libs.size() + " ta) ===");
-        List<Path> left = new ArrayList<>(libs);
-        Map<Path, String> errors = new HashMap<>();
-        // Repeat while something new loads: one library may need another one first.
-        boolean progress = true;
-        while (progress) {
-            progress = false;
-            for (Iterator<Path> it = left.iterator(); it.hasNext(); ) {
-                Path p = it.next();
-                line("yuklanmoqda: " + p.getFileName());
-                try {
-                    System.load(p.toAbsolutePath().toString());
-                    line("OK: " + p.getFileName());
-                    it.remove();
-                    progress = true;
-                } catch (Throwable t) {
-                    errors.put(p, String.valueOf(t));
-                }
-            }
+        Optional<Path> source = mod.get().findPath("natives/libKrunchJniarm64.so");
+        if (source.isEmpty() || !"aarch64".equals(System.getProperty("os.arch"))) {
+            line("Mos kutubxona yo'q: os.arch=" + System.getProperty("os.arch"));
+            return;
         }
-        for (Path p : left) line("XATO: " + p.getFileName() + " : " + errors.get(p));
+        // Valkyrien Skies asks for "KrunchJni" from java.library.path. Android only lets
+        // the game load libraries from the launcher's private storage, not from /storage.
+        List<Path> dirs = new ArrayList<>();
+        for (String s : System.getProperty("java.library.path", "").split(File.pathSeparator)) {
+            if (s.startsWith("/data/user/") || s.startsWith("/data/data/")) dirs.add(Path.of(s));
+        }
+        dirs.sort(Comparator.comparing(p -> !p.endsWith("app_runtime_mod")));
+        for (Path folder : dirs) {
+            if (!Files.isDirectory(folder) || !Files.isWritable(folder)) continue;
+            try {
+                Path temp = folder.resolve("libKrunchJni.so.tmp");
+                Files.copy(source.get(), temp, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temp, folder.resolve("libKrunchJni.so"), StandardCopyOption.REPLACE_EXISTING);
+                line("Nusxalandi: " + folder.resolve("libKrunchJni.so"));
+            } catch (IOException e) {
+                line("Nusxalab bo'lmadi: " + folder + " : " + e);
+                continue;
+            }
+            try {
+                System.loadLibrary("KrunchJni");
+                line("OK: KrunchJni yuklandi");
+                mapped();
+            } catch (Throwable t) {
+                line("XATO: KrunchJni yuklanmadi : " + t);
+            }
+            return;
+        }
+        line("XATO: yozish mumkin bo'lgan ichki papka topilmadi.");
     }
 
     private static void mapped() {

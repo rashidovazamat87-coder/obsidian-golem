@@ -1,5 +1,5 @@
-{ "schemaVersion": 1, "id": "valdroidhelper", "version": "1.0.0", "name": "Valdroid Helper",
-  "description": "Records why Valkyrien Skies physics libraries fail to load on Android launchers and tries to load them early. Contains no Valdroid or Krunch files.",
+{ "schemaVersion": 1, "id": "valdroidhelper", "version": "1.1.0", "name": "Valdroid Helper",
+  "description": "Lets Valdroid load its Krunch library on newer Android launchers and records errors. Contains no Valdroid or Krunch files.",
   "authors": ["Azamat"], "environment": "*",
   "entrypoints": { "preLaunch": ["uz.azamat.valdroidhelper.Helper"] },
   "depends": { "fabricloader": ">=0.15.0", "minecraft": "~1.20.1", "java": ">=17" },
