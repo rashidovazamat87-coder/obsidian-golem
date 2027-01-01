@@ -1,0 +1,32 @@
+plugins {
+    id 'fabric-loom' version '1.10-SNAPSHOT'
+}
+
+version = '0.1.0'
+base { archivesName = 'UstozQuruvchi-fabric-1.20.1' }
+
+repositories {
+    maven { url = 'https://maven.fabricmc.net/' }
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.20.1'
+    mappings loom.officialMojangMappings()
+    modImplementation 'net.fabricmc:fabric-loader:0.17.2'
+    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.92.6+1.20.1'
+    modCompileOnly 'net.fabricmc:fabric-language-kotlin:1.13.9+kotlin.2.3.10'
+    // Create, Valkyrien Skies and their bundled libraries, fetched by tools/fetch_libs.py
+    modCompileOnly fileTree(dir: 'libs', include: '*.jar')
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.compilerArgs += ['-Xmaxerrs', '1000']
+}
+
