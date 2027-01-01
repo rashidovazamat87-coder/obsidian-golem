@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "tezquruvchi",
+  "version": "${version}",
+  "name": "Tez Quruvchi",
+  "description": "B tugmasi bilan o'zi quriladigan mashina.",
+  "authors": ["Azamat (with Claude)"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["uz.azamat.tezquruvchi.TezQuruvchi"],
+    "client": ["uz.azamat.tezquruvchi.TezQuruvchiClient"]
+  },
+  "depends": {
+    "minecraft": "~1.20.1",
+    "fabric-api": "*",
+    "create": ">=6.0.8",
+    "valkyrienskies": ">=2.4.11",
+    "trackwork": "*",
+    "create_connected": "*",
+    "drivebywire": "*"
+  }
+}
