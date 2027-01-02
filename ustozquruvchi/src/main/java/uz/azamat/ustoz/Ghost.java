@@ -2,7 +2,6 @@ package uz.azamat.ustoz;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -11,55 +10,47 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Quaterniondc;
-import org.joml.Quaternionf;
-import org.joml.Vector3d;
-import org.valkyrienskies.core.api.ships.ClientShip;
-import org.valkyrienskies.core.api.ships.Ship;
-import org.valkyrienskies.mod.common.VSGameUtilsKt;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 
-/** Draws the see-through design in the world, also when it sits on a ship. */
+/** Draws the see-through design in the world. */
 public final class Ghost {
-    static void render(WorldRenderContext context) {
+    /** Keeps weak phones smooth. */
+    private static final int MAX_SHOWN = 200;
+
+    static void render(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         Minecraft client = Minecraft.getInstance();
-        if (Build.project == null || Build.anchor == null || client.level == null) return;
+        if (Build.project == null || client.level == null) return;
         MultiBufferSource.BufferSource buffers = client.renderBuffers().bufferSource();
-        PoseStack pose = context.matrixStack();
-        Vec3 camera = context.camera().getPosition();
-        BlockPos anchor = Build.anchor;
+        PoseStack pose = event.getPoseStack();
+        Vec3 camera = event.getCamera().getPosition();
 
         pose.pushPose();
-        Ship ship = VSGameUtilsKt.getShipObjectManagingPos(client.level, anchor);
-        if (ship instanceof ClientShip clientShip) {
-            Vector3d world = clientShip.getRenderTransform().getShipToWorld()
-                    .transformPosition(new Vector3d(anchor.getX(), anchor.getY(), anchor.getZ()));
-            Quaterniondc q = clientShip.getRenderTransform().getShipToWorldRotation();
-            pose.translate(world.x - camera.x, world.y - camera.y, world.z - camera.z);
-            pose.mulPose(new Quaternionf((float) q.x(), (float) q.y(), (float) q.z(), (float) q.w()));
-        } else {
-            pose.translate(anchor.getX() - camera.x, anchor.getY() - camera.y, anchor.getZ() - camera.z);
-        }
-
-        Step current = Build.current();
+        pose.translate(-camera.x, -camera.y, -camera.z);
         MultiBufferSource faded = type -> new Faded(buffers.getBuffer(RenderType.translucent()), 110);
+
         var steps = Build.project.steps();
-        for (int i = Build.locked ? Build.step : 0; i < steps.size(); i++) {
+        Step current = Build.current();
+        int layer = current.pos().getY();
+        int shown = 0;
+        int from = Build.locked && !Build.wholeDesign ? Build.step : 0;
+        for (int i = from; i < steps.size() && shown < MAX_SHOWN; i++) {
             Step s = steps.get(i);
-            if (!s.isBlock()) continue;
+            if (!Build.wholeDesign && Build.locked && s.pos().getY() != layer) break;
             BlockPos pos = Build.pos(s);
+            if (pos.distToCenterSqr(camera) > 32 * 32) continue;
             BlockState actual = client.level.getBlockState(pos);
             if (Build.matches(s, actual)) continue;
+            shown++;
             pose.pushPose();
-            pose.translate(pos.getX() - anchor.getX(), pos.getY() - anchor.getY(), pos.getZ() - anchor.getZ());
+            pose.translate(pos.getX(), pos.getY(), pos.getZ());
             if (actual.isAir()) {
-                BlockState want = Build.wanted(s);
-                if (want != null) {
-                    pose.pushPose();
-                    pose.translate(0.05, 0.05, 0.05);
-                    pose.scale(0.9f, 0.9f, 0.9f);
-                    client.getBlockRenderer().renderSingleBlock(want, pose, faded, 0xF000F0, OverlayTexture.NO_OVERLAY);
-                    pose.popPose();
-                }
+                pose.pushPose();
+                pose.translate(0.05, 0.05, 0.05);
+                pose.scale(0.9f, 0.9f, 0.9f);
+                client.getBlockRenderer().renderSingleBlock(Build.wanted(s), pose, faded, 0xF000F0,
+                        OverlayTexture.NO_OVERLAY);
+                pose.popPose();
                 box(pose, buffers, 0.6f, 0.8f, 1f, 0.35f);
             } else {
                 box(pose, buffers, 1f, 0.1f, 0.1f, 1f);
@@ -67,13 +58,10 @@ public final class Ghost {
             pose.popPose();
         }
 
-        // The current step gets a bright frame
-        if (current != null && current.points()) {
+        if (Build.locked && !Build.done(client, current)) {
             BlockPos pos = Build.pos(current);
             pose.pushPose();
-            pose.translate(pos.getX() - anchor.getX(), pos.getY() - anchor.getY(), pos.getZ() - anchor.getZ());
-            box(pose, buffers, 1f, 0.9f, 0f, 1f);
-            pose.translate(-0.03, -0.03, -0.03);
+            pose.translate(pos.getX() - 0.03, pos.getY() - 0.03, pos.getZ() - 0.03);
             pose.scale(1.06f, 1.06f, 1.06f);
             box(pose, buffers, 1f, 0.9f, 0f, 1f);
             pose.popPose();
@@ -90,54 +78,39 @@ public final class Ghost {
     /** Passes vertices on with a lower alpha. */
     private record Faded(VertexConsumer to, int alpha) implements VertexConsumer {
         @Override
-        public VertexConsumer vertex(double x, double y, double z) {
-            to.vertex(x, y, z);
+        public VertexConsumer addVertex(float x, float y, float z) {
+            to.addVertex(x, y, z);
             return this;
         }
 
         @Override
-        public VertexConsumer color(int r, int g, int b, int a) {
-            to.color(r, g, b, alpha);
+        public VertexConsumer setColor(int r, int g, int b, int a) {
+            to.setColor(r, g, b, alpha);
             return this;
         }
 
         @Override
-        public VertexConsumer uv(float u, float v) {
-            to.uv(u, v);
+        public VertexConsumer setUv(float u, float v) {
+            to.setUv(u, v);
             return this;
         }
 
         @Override
-        public VertexConsumer overlayCoords(int u, int v) {
-            to.overlayCoords(u, v);
+        public VertexConsumer setUv1(int u, int v) {
+            to.setUv1(u, v);
             return this;
         }
 
         @Override
-        public VertexConsumer uv2(int u, int v) {
-            to.uv2(u, v);
+        public VertexConsumer setUv2(int u, int v) {
+            to.setUv2(u, v);
             return this;
         }
 
         @Override
-        public VertexConsumer normal(float x, float y, float z) {
-            to.normal(x, y, z);
+        public VertexConsumer setNormal(float x, float y, float z) {
+            to.setNormal(x, y, z);
             return this;
-        }
-
-        @Override
-        public void endVertex() {
-            to.endVertex();
-        }
-
-        @Override
-        public void defaultColor(int r, int g, int b, int a) {
-            to.defaultColor(r, g, b, alpha);
-        }
-
-        @Override
-        public void unsetDefaultColor() {
-            to.unsetDefaultColor();
         }
     }
 }

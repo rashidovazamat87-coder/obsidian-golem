@@ -1,35 +1,54 @@
 package uz.azamat.ustoz;
 
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Mirror;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.Set;
 
 /** The one design the player is working on. */
 public final class Build {
+    /** Only these have to match; power, water and the like are ignored. */
+    private static final Set<String> CHECKED = Set.of("facing", "axis", "half", "face", "type",
+            "horizontal_facing", "horizontal_axis", "vertical_direction", "axis_along_first");
+
     static Projects.Project project;
-    static BlockPos anchor;
-    static Direction forward = Direction.NORTH;
+    static BlockPos anchor = BlockPos.ZERO;
+    static Rotation rotation = Rotation.NONE;
     static boolean locked;
+    static boolean wholeDesign;
     static int step;
 
+    static void start(Projects.Project chosen, BlockPos at) {
+        project = chosen;
+        anchor = at;
+        rotation = Rotation.NONE;
+        locked = false;
+        step = 0;
+        save();
+    }
+
     static BlockPos pos(Step s) {
-        return anchor.relative(forward.getClockWise(), s.x()).relative(forward, s.z()).above(s.y());
+        return anchor.offset(StructureTemplate.transform(s.pos(), Mirror.NONE, rotation, BlockPos.ZERO));
+    }
+
+    @SuppressWarnings("deprecation")
+    static BlockState wanted(Step s) {
+        return s.state().rotate(rotation);
     }
 
     static Step current() {
-        return project == null || step >= project.steps().size() ? null : project.steps().get(step);
+        return project == null ? null : project.steps().get(step);
     }
 
     static void move(int by) {
@@ -38,69 +57,38 @@ public final class Build {
         save();
     }
 
-    /** The block this step wants, or null when that mod is not installed. */
-    static BlockState wanted(Step s) {
-        Block block = BuiltInRegistries.BLOCK.getOptional(new ResourceLocation(s.block())).orElse(null);
-        if (block == null) return null;
-        BlockState state = block.defaultBlockState();
-        if (s.props().isEmpty()) return state;
-        for (String pair : s.props().split(",")) {
-            String[] kv = pair.split("=");
-            Property<?> property = block.getStateDefinition().getProperty(kv[0]);
-            if (property != null) state = set(state, property, resolve(kv[1]));
-        }
-        return state;
-    }
-
-    private static String resolve(String token) {
-        return switch (token) {
-            case "F" -> forward.getSerializedName();
-            case "B" -> forward.getOpposite().getSerializedName();
-            case "R" -> forward.getClockWise().getSerializedName();
-            case "L" -> forward.getCounterClockWise().getSerializedName();
-            case "along" -> forward.getAxis().getSerializedName();
-            case "across" -> forward.getClockWise().getAxis().getSerializedName();
-            default -> token;
-        };
-    }
-
-    private static <T extends Comparable<T>> BlockState set(BlockState state, Property<T> property, String value) {
-        return property.getValue(value).map(v -> state.setValue(property, v)).orElse(state);
-    }
-
-    /** Right block and right direction; powered and other states are ignored. */
     static boolean matches(Step s, BlockState actual) {
         BlockState want = wanted(s);
-        if (want == null || !actual.is(want.getBlock())) return false;
-        if (s.props().isEmpty()) return true;
-        for (String pair : s.props().split(",")) {
-            Property<?> property = want.getBlock().getStateDefinition().getProperty(pair.split("=")[0]);
-            if (property != null && !actual.getValue(property).equals(want.getValue(property))) return false;
+        if (!actual.is(want.getBlock())) return false;
+        for (Property<?> property : want.getProperties()) {
+            if (CHECKED.contains(property.getName()) && !actual.getValue(property).equals(want.getValue(property)))
+                return false;
         }
         return true;
     }
 
+    static boolean done(Minecraft client, Step s) {
+        BlockPos pos = pos(s);
+        return client.level.isLoaded(pos) && matches(s, client.level.getBlockState(pos));
+    }
+
     static void tick(Minecraft client) {
-        if (!locked || client.level == null) return;
-        Step s = current();
-        while (s != null && s.isBlock() && matches(s, client.level.getBlockState(pos(s)))
-                && step < project.steps().size() - 1) {
-            step++;
-            s = current();
-            save();
-        }
+        if (!locked || project == null || client.level == null) return;
+        int before = step;
+        for (int i = 0; i < 64 && step < project.steps().size() - 1 && done(client, current()); i++) step++;
+        if (step != before) save();
     }
 
     private static Path file() {
-        return FabricLoader.getInstance().getConfigDir().resolve("ustozquruvchi.properties");
+        return FMLPaths.CONFIGDIR.get().resolve("ustozquruvchi.properties");
     }
 
     static void save() {
         Properties p = new Properties();
         if (project != null && locked) {
-            p.setProperty("project", Integer.toString(Projects.ALL.indexOf(project)));
+            p.setProperty("project", project.id());
             p.setProperty("anchor", Long.toString(anchor.asLong()));
-            p.setProperty("forward", forward.getSerializedName());
+            p.setProperty("rotation", rotation.name());
             p.setProperty("step", Integer.toString(step));
         }
         try (Writer out = Files.newBufferedWriter(file())) {
@@ -116,10 +104,10 @@ public final class Build {
             Properties p = new Properties();
             p.load(in);
             if (!p.containsKey("project")) return;
-            project = Projects.ALL.get(Integer.parseInt(p.getProperty("project")));
+            project = Projects.load(p.getProperty("project"));
             anchor = BlockPos.of(Long.parseLong(p.getProperty("anchor")));
-            forward = Direction.byName(p.getProperty("forward"));
-            step = Integer.parseInt(p.getProperty("step"));
+            rotation = Rotation.valueOf(p.getProperty("rotation"));
+            step = Math.max(0, Math.min(project.steps().size() - 1, Integer.parseInt(p.getProperty("step"))));
             locked = true;
         } catch (Exception e) {
             e.printStackTrace();

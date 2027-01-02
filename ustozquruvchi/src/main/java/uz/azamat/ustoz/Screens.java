@@ -6,14 +6,14 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class Screens {
@@ -28,36 +28,15 @@ public final class Screens {
         return Button.builder(Component.literal(text), b -> action.run()).bounds(x, y, w, 20).build();
     }
 
-    static final class Pick extends Screen {
-        Pick() {
-            super(Component.literal("Loyiha tanlang"));
+    /** Plain dark background (no blur) that does not pause the game. */
+    private abstract static class Plain extends Screen {
+        Plain(String title) {
+            super(Component.literal(title));
         }
 
         @Override
-        protected void init() {
-            int y = height / 2 - 30;
-            for (Projects.Project project : Projects.ALL) {
-                addRenderableWidget(button(width / 2 - 110, y, 220, project.title(), () -> {
-                    Build.project = project;
-                    Build.step = 0;
-                    Build.locked = false;
-                    Build.anchor = minecraft.player.blockPosition().relative(minecraft.player.getDirection(), 5);
-                    Build.forward = minecraft.player.getDirection();
-                    Build.save();
-                    minecraft.setScreen(null);
-                    minecraft.player.displayClientMessage(Component.literal(
-                            "Joy tanlang va J bosib qotiring."), false);
-                }));
-                y += 24;
-            }
-            addRenderableWidget(button(width / 2 - 110, y, 220, "Yopish", this::onClose));
-        }
-
-        @Override
-        public void render(GuiGraphics g, int mx, int my, float delta) {
-            renderBackground(g);
-            g.drawCenteredString(font, title, width / 2, height / 2 - 50, 0xFFFFFF);
-            super.render(g, mx, my, delta);
+        public void renderBackground(GuiGraphics g, int mx, int my, float delta) {
+            g.fill(0, 0, width, height, 0xA0000000);
         }
 
         @Override
@@ -66,18 +45,69 @@ public final class Screens {
         }
     }
 
-    static final class Place extends Screen {
+    static final class Pick extends Plain {
+        private int page;
+        private String error = "";
+
+        Pick() {
+            super("Loyiha tanlang");
+        }
+
+        @Override
+        protected void init() {
+            List<String> names = Projects.list();
+            int perPage = Math.max(1, (height - 90) / 22);
+            int pages = (names.size() + perPage - 1) / perPage;
+            page = Math.max(0, Math.min(pages - 1, page));
+            int y = 30;
+            for (int i = page * perPage; i < Math.min(names.size(), (page + 1) * perPage); i++, y += 22) {
+                String name = names.get(i);
+                addRenderableWidget(button(width / 2 - 110, y, 220,
+                        font.plainSubstrByWidth(name, 210), () -> choose(name)));
+            }
+            int bottom = height - 28;
+            addRenderableWidget(button(width / 2 - 110, bottom, 40, "<", () -> { page--; rebuildWidgets(); }));
+            addRenderableWidget(button(width / 2 - 66, bottom, 132, "Yopish", this::onClose));
+            addRenderableWidget(button(width / 2 + 70, bottom, 40, ">", () -> { page++; rebuildWidgets(); }));
+        }
+
+        private void choose(String name) {
+            try {
+                Projects.Project project = Projects.load(name);
+                Build.start(project, minecraft.player.blockPosition().relative(minecraft.player.getDirection(), 4));
+                minecraft.player.displayClientMessage(Component.literal(
+                        "Joy tanlang va J bosib qotiring. Bloklar: " + project.steps().size()), false);
+                if (!project.missing().isEmpty())
+                    minecraft.player.displayClientMessage(Component.literal(
+                            "O'yinda yo'q bloklar tashlab ketildi: " + String.join(", ", project.missing())), false);
+                minecraft.setScreen(null);
+            } catch (Exception e) {
+                e.printStackTrace();
+                error = "Ochilmadi: " + e.getMessage();
+            }
+        }
+
+        @Override
+        public void render(GuiGraphics g, int mx, int my, float delta) {
+            super.render(g, mx, my, delta);
+            g.drawCenteredString(font, title, width / 2, 10, 0xFFFFFF);
+            g.drawCenteredString(font, error.isEmpty() ? ".nbt fayllar: schematics papkasi" : error,
+                    width / 2, height - 42, error.isEmpty() ? 0xAAAAAA : 0xFF5555);
+        }
+    }
+
+    static final class Place extends Plain {
         private final BlockPos start;
         private EditBox x, y, z;
         private String error = "";
 
         Place(BlockPos looked) {
-            super(Component.literal("Joylashtirish"));
+            super("Joylashtirish");
             start = Build.locked || looked == null ? Build.anchor : looked;
         }
 
         private EditBox box(int left, int value) {
-            EditBox box = new EditBox(font, left, 26, 62, 18, Component.empty());
+            EditBox box = new EditBox(font, left, 18, 62, 18, Component.empty());
             box.setMaxLength(12);
             box.setValue(Integer.toString(value));
             addRenderableWidget(box);
@@ -89,13 +119,13 @@ public final class Screens {
             x = box(10, start.getX());
             y = box(76, start.getY());
             z = box(142, start.getZ());
-            int row = 50;
-            addRenderableWidget(button(10, row, 194, "Burish (oldi: " + Build.forward.getName() + ")", () -> {
-                Build.forward = Build.forward.getClockWise();
+            int row = 40;
+            addRenderableWidget(button(10, row, 194, "Burish 90°", () -> {
+                Build.rotation = Build.rotation.getRotated(Rotation.CLOCKWISE_90);
                 Build.save();
-                rebuildWidgets();
             }));
-            addRenderableWidget(button(10, row += 23, 194, Build.locked ? "Shu koordinataga ko'chir" : "Shu yerga qotir", () -> {
+            addRenderableWidget(button(10, row += 22, 194,
+                    Build.locked ? "Shu koordinataga ko'chir" : "Shu yerga qotir", () -> {
                 try {
                     Build.anchor = new BlockPos(Integer.parseInt(x.getValue().trim()),
                             Integer.parseInt(y.getValue().trim()), Integer.parseInt(z.getValue().trim()));
@@ -106,12 +136,14 @@ public final class Screens {
                     error = "Koordinata faqat butun son bo'lsin";
                 }
             }));
-            addRenderableWidget(button(10, row += 23, 95, "< Oldingi", () -> Build.move(-1)));
-            addRenderableWidget(button(109, row, 95, "Keyingi qadam >", () -> {
-                Build.move(1);
-                onClose();
+            addRenderableWidget(button(10, row += 22, 95, "< Oldingi", () -> Build.move(-1)));
+            addRenderableWidget(button(109, row, 95, "Keyingi >", () -> Build.move(1)));
+            addRenderableWidget(button(10, row += 22, 194,
+                    Build.wholeDesign ? "Ko'rinish: hammasi" : "Ko'rinish: shu qavat", () -> {
+                Build.wholeDesign = !Build.wholeDesign;
+                rebuildWidgets();
             }));
-            addRenderableWidget(button(10, row += 23, 194, "Namunani o'chirish", () -> {
+            addRenderableWidget(button(10, row += 22, 194, "Namunani o'chirish", () -> {
                 Build.project = null;
                 Build.locked = false;
                 Build.save();
@@ -121,34 +153,27 @@ public final class Screens {
 
         @Override
         public void render(GuiGraphics g, int mx, int my, float delta) {
-            renderBackground(g);
-            g.drawString(font, "X            Y            Z  koordinata", 10, 14, 0xFFFFFF);
             super.render(g, mx, my, delta);
-            g.drawString(font, error, 10, 145, 0xFF5555);
+            if (Build.project == null) return;
+            g.drawString(font, "X            Y            Z", 10, 7, 0xFFFFFF);
+            g.drawString(font, error, 10, 152, 0xFF5555);
 
-            Map<String, Integer> count = new LinkedHashMap<>();
-            Map<String, String> names = new LinkedHashMap<>();
-            for (Step s : Build.project.steps()) {
-                if (!s.isBlock()) continue;
-                count.merge(s.block(), 1, Integer::sum);
-                names.put(s.block(), s.name().replace(" (vaqtinchalik)", ""));
-            }
-            g.drawString(font, "Kerakli bloklar (bor/kerak):", 212, 8, 0xFFFF55);
+            Map<Block, Integer> count = new LinkedHashMap<>();
+            for (Step s : Build.project.steps()) count.merge(s.state().getBlock(), 1, Integer::sum);
+            g.drawString(font, "Kerakli bloklar (bor/jami):", 212, 8, 0xFFFF55);
             int row = 20;
+            int hidden = 0;
             for (var entry : count.entrySet()) {
-                Item item = BuiltInRegistries.ITEM.get(new ResourceLocation(entry.getKey()));
-                int have = minecraft.player.getInventory().countItem(item);
-                g.drawString(font, names.get(entry.getKey()) + "  " + have + "/" + entry.getValue(), 212, row,
-                        have >= entry.getValue() ? 0x55FF55 : 0xFFFFFF);
+                if (row > height - 22) {
+                    hidden++;
+                    continue;
+                }
+                int have = minecraft.player.getInventory().countItem(entry.getKey().asItem());
+                g.drawString(font, entry.getKey().getName().getString() + "  " + have + "/" + entry.getValue(),
+                        212, row, have >= entry.getValue() ? 0x55FF55 : 0xFFFFFF);
                 row += 10;
             }
-            g.drawString(font, "Yana: Wire, Linked Controller,", 212, row + 2, 0xAAAAAA);
-            g.drawString(font, "Wrench, Ammo Container, AP Round", 212, row + 12, 0xAAAAAA);
-        }
-
-        @Override
-        public boolean isPauseScreen() {
-            return false;
+            if (hidden > 0) g.drawString(font, "+ yana " + hidden + " xil", 212, row, 0xAAAAAA);
         }
     }
 }

@@ -1,81 +1,119 @@
 package uz.azamat.ustoz;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.fml.loading.FMLPaths;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 
 public final class Projects {
-    public record Project(String title, List<Step> steps) {}
+    /** missing = block ids in the file that are not installed in this game. */
+    public record Project(String id, List<Step> steps, Set<String> missing) {}
 
-    public static final List<Project> ALL = List.of(turret());
+    static final String EXAMPLE = "Sinov: kichik uycha";
+    private static final int LIMIT = 30000;
 
-    private static Project turret() {
-        List<Step> s = new ArrayList<>();
-        s.add(Step.info("Tayyorlanish", "Minora kema (kuzov) ustida quriladi: simlar faqat kemada ishlaydi. "
-                + "Kuzov tomida joy tanlang, J bilan qotiring, keyin J > Keyingi qadam."));
+    static Path folder() {
+        return FMLPaths.GAMEDIR.get().resolve("schematics");
+    }
 
-        String gearbox = "create:gearbox", shaft = "create:shaft", gearshift = "create:gearshift";
-        String clutch = "create_connected:inverted_clutch", motor = "create:creative_motor", casing = "create:andesite_casing";
+    static List<String> list() {
+        List<String> out = new ArrayList<>();
+        out.add(EXAMPLE);
+        try {
+            Files.createDirectories(folder());
+            try (Stream<Path> files = Files.list(folder())) {
+                files.map(p -> p.getFileName().toString())
+                        .filter(n -> n.toLowerCase().endsWith(".nbt"))
+                        .sorted().forEach(out::add);
+            }
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+        return out;
+    }
 
-        // Yaw drive, under and behind the mount
-        s.add(new Step(0, 0, 0, gearbox, "axis=across", "Vertical Gearbox", "Birinchi blok. Yuqoriga va orqaga aylanish uzatadi."));
-        s.add(new Step(0, 0, -1, shaft, "axis=along", "Shaft", "Gearbox orqasiga, oldindan orqaga yotsin."));
-        s.add(new Step(0, 0, -2, gearshift, "axis=along", "Gearshift", "Chapga/o'ngga yo'nalishini almashtiradi."));
-        s.add(new Step(0, 0, -3, clutch, "axis=along", "Inverted Clutch", "Signal bo'lsagina burilish ishlaydi."));
-        s.add(new Step(0, 0, -4, motor, "facing=F", "Creative Motor", "Vali oldinga, clutch tomonga qarasin."));
-        s.add(Step.at(0, 0, -4, "Motor tezligi", "Motordagi qiymat katagini bosib turib 16 RPM qiling. Keyin J > Keyingi qadam."));
+    static Project load(String id) throws IOException {
+        if (id.equals(EXAMPLE)) return example();
+        CompoundTag root = NbtIo.readCompressed(folder().resolve(id), NbtAccounter.create(64L * 1024 * 1024));
+        ListTag palette = root.contains("palettes")
+                ? root.getList("palettes", Tag.TAG_LIST).getList(0)
+                : root.getList("palette", Tag.TAG_COMPOUND);
+        ListTag blocks = root.getList("blocks", Tag.TAG_COMPOUND);
+        if (palette.isEmpty() || blocks.isEmpty()) throw new IOException("Faylda blok yo'q");
+        if (blocks.size() > 200000) throw new IOException("Sxema juda katta");
 
-        // Deck around the mechanism
-        for (int z = 1; z >= -4; z--) {
-            if (z != 1) {
-                s.add(new Step(-1, 0, z, casing, "", "Andesite Casing", "Minora poli, chap tomon."));
-                s.add(new Step(1, 0, z, casing, "", "Andesite Casing", "Minora poli, o'ng tomon."));
+        Set<String> missing = new TreeSet<>();
+        List<BlockState> states = new ArrayList<>();
+        for (int i = 0; i < palette.size(); i++) {
+            CompoundTag entry = palette.getCompound(i);
+            ResourceLocation name = ResourceLocation.tryParse(entry.getString("Name"));
+            if (name == null || !BuiltInRegistries.BLOCK.containsKey(name)) {
+                missing.add(entry.getString("Name"));
+                states.add(Blocks.AIR.defaultBlockState());
+            } else {
+                states.add(NbtUtils.readBlockState(BuiltInRegistries.BLOCK.asLookup(), entry));
             }
         }
-        s.add(new Step(0, 0, 1, casing, "", "Andesite Casing", "Minora polining old qismi."));
 
-        s.add(new Step(0, 1, 0, "createbigcannons:cannon_mount", "facing=F,vertical_direction=down", "Cannon Mount",
-                "Gearbox ustiga. Oldinga qarab va biroz pastga qarab qo'ying: val pastda, og'zi oldinda."));
+        List<Step> steps = new ArrayList<>();
+        for (int i = 0; i < blocks.size(); i++) {
+            CompoundTag block = blocks.getCompound(i);
+            ListTag pos = block.getList("pos", Tag.TAG_INT);
+            int index = block.getInt("state");
+            if (index < 0 || index >= states.size()) continue;
+            BlockState state = states.get(index);
+            if (state.isAir() || state.is(Blocks.STRUCTURE_VOID)) continue;
+            steps.add(new Step(new BlockPos(pos.getInt(0), pos.getInt(1), pos.getInt(2)), state));
+        }
+        if (steps.isEmpty()) throw new IOException("Bu o'yinda bor blok topilmadi");
+        if (steps.size() > LIMIT) throw new IOException("Sxema juda katta: " + steps.size() + " blok");
+        sort(steps);
+        return new Project(id, steps, missing);
+    }
 
-        // Pitch drive, to the right of the mount
-        s.add(new Step(1, 1, 0, shaft, "axis=across", "Shaft", "Mount'ning o'ng yoniga, yonboshlab."));
-        s.add(new Step(2, 1, 0, gearshift, "axis=across", "Gearshift", "Tepaga/pastga yo'nalishini almashtiradi."));
-        s.add(new Step(3, 1, 0, clutch, "axis=across", "Inverted Clutch", "Signal bo'lsagina ko'tarish ishlaydi."));
-        s.add(new Step(4, 1, 0, motor, "facing=L", "Creative Motor", "Vali mount tomonga qarasin."));
-        s.add(Step.at(4, 1, 0, "Motor tezligi", "Bu motorni ham 16 RPM qiling. Keyin J > Keyingi qadam."));
+    /** Bottom layer first, then row by row. */
+    private static void sort(List<Step> steps) {
+        steps.sort(Comparator.<Step>comparingInt(s -> s.pos().getY())
+                .thenComparingInt(s -> s.pos().getZ())
+                .thenComparingInt(s -> s.pos().getX()));
+    }
 
-        // Temporary support, so the cannon does not break off the ship before it is assembled
-        for (int y = 1; y <= 3; y++)
-            s.add(new Step(-1, y, 0, "minecraft:cobblestone", "", "Cobblestone (vaqtinchalik)",
-                    "Tayanch ustun. To'p yig'ilgach olib tashlanadi."));
-
-        s.add(new Step(0, 3, 0, "createbigcannons:cast_iron_autocannon_recoil_spring", "facing=F",
-                "Cast Iron Autocannon Recoil Spring", "Tayanch yoniga. Og'zi oldinga. Qizil bo'lsa Wrench bilan burang."));
-        s.add(new Step(0, 3, -1, "createbigcannons:cast_iron_autocannon_breech", "facing=F",
-                "Cast Iron Autocannon Breech", "Spring'ning orqa yuzini bosib qo'ying. Og'zi oldinga."));
-        for (int z = 1; z <= 3; z++)
-            s.add(new Step(0, 3, z, "createbigcannons:cast_iron_autocannon_barrel", "axis=along",
-                    "Cast Iron Autocannon Barrel", "Oldingi blokning old yuzini bosib qo'ying."));
-
-        s.add(new Step(0, 1, -1, "minecraft:lever", "face=wall,facing=B", "Lever",
-                "Mount'ning orqa yuziga. U to'pni yig'adi."));
-        s.add(Step.at(0, 1, -1, "To'pni yig'ish", "Lever'ni yoqing: to'p mount'ga ulanadi. Keyin 3 ta "
-                + "Cobblestone tayanchni sindiring. J > Keyingi qadam."));
-
-        s.add(new Step(-1, 1, -2, "drivebywire:controller_hub", "", "Controller Hub", "Chap poldagi Casing ustiga."));
-        s.add(Step.at(-1, 1, -2, "Simlar haqida", "Wire (Drive-By-Wire) oling. Hub'ni bosing, kanalni scroll bilan "
-                + "tanlang (Zalith'ga Scroll tugmasini qo'shing), keyin nishon blokni bosing. J > Keyingi qadam."));
-        s.add(Step.at(0, 0, -3, "Sim 1: keyLeft (A)", "Hub > kanal keyLeft > pastdagi Inverted Clutch. Keyin J > Keyingi."));
-        s.add(Step.at(0, 0, -3, "Sim 2: keyRight (D)", "Hub > kanal keyRight > shu Inverted Clutch. Keyin J > Keyingi."));
-        s.add(Step.at(0, 0, -2, "Sim 3: keyRight (D)", "Hub > kanal keyRight > pastdagi Gearshift. Keyin J > Keyingi."));
-        s.add(Step.at(3, 1, 0, "Sim 4: keyUp (W)", "Hub > kanal keyUp > yondagi Inverted Clutch. Keyin J > Keyingi."));
-        s.add(Step.at(3, 1, 0, "Sim 5: keyDown (S)", "Hub > kanal keyDown > shu Inverted Clutch. Keyin J > Keyingi."));
-        s.add(Step.at(2, 1, 0, "Sim 6: keyDown (S)", "Hub > kanal keyDown > yondagi Gearshift. Keyin J > Keyingi."));
-        s.add(Step.at(0, 1, 0, "Sim 7: keyJump (Space)", "Hub > kanal keyJump > Cannon Mount'ning OLD yuzi (otish). J > Keyingi."));
-        s.add(Step.at(-1, 1, -2, "Linked Controller", "Create Linked Controller bilan Controller Hub'ni o'ng tugmada bir marta "
-                + "bosing. Keyin qo'lda ushlab ishga tushiring. J > Keyingi qadam."));
-        s.add(Step.info("O'q", "Autocannon Ammo Container'ni AP Autocannon Round bilan to'ldirib, Breech'ni bosing. J > Keyingi qadam."));
-        s.add(Step.info("Tayyor!", "A/D buradi, W/S ko'taradi, Space otadi. Yo'nalish teskari bo'lsa, o'sha ikki tugmaning "
-                + "simlarini almashtiring."));
-        return new Project("Tank minorasi (Autocannon)", s);
+    private static Project example() {
+        List<Step> s = new ArrayList<>();
+        for (int x = 0; x < 3; x++)
+            for (int z = 0; z < 3; z++)
+                s.add(new Step(new BlockPos(x, 0, z), Blocks.OAK_PLANKS.defaultBlockState()));
+        for (int x = 0; x < 3; x += 2)
+            for (int z = 0; z < 3; z += 2)
+                s.add(new Step(new BlockPos(x, 1, z), Blocks.OAK_LOG.defaultBlockState()));
+        for (int x = 0; x < 3; x++) {
+            s.add(new Step(new BlockPos(x, 2, 0), Blocks.OAK_STAIRS.defaultBlockState()
+                    .setValue(StairBlock.FACING, Direction.SOUTH)));
+            s.add(new Step(new BlockPos(x, 2, 2), Blocks.OAK_STAIRS.defaultBlockState()
+                    .setValue(StairBlock.FACING, Direction.NORTH)));
+            s.add(new Step(new BlockPos(x, 2, 1), Blocks.OAK_PLANKS.defaultBlockState()));
+        }
+        sort(s);
+        return new Project(EXAMPLE, s, Set.of());
     }
 }

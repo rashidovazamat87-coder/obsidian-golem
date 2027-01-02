@@ -1,0 +1,16 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+
+[[mods]]
+modId="ustozquruvchi"
+version="0.2.0"
+displayName="Ustoz Quruvchi"
+authors="Azamat (with Claude)"
+description="Qurishni qadam-baqadam o'rgatadigan mod (.nbt sxemalar)."
+
+[[dependencies.ustozquruvchi]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1]"
+side="CLIENT"
