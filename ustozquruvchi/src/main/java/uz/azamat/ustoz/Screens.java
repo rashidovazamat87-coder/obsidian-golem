@@ -173,6 +173,18 @@ public final class Screens {
                         212, row, have >= entry.getValue() ? 0x55FF55 : 0xFFFFFF);
                 row += 10;
             }
+            Map<String, Integer> skins = new LinkedHashMap<>();
+            for (Step s : Build.project.steps())
+                for (String material : s.materials()) skins.merge(material, 1, Integer::sum);
+            for (var entry : skins.entrySet()) {
+                if (row > height - 22) {
+                    hidden++;
+                    continue;
+                }
+                g.drawString(font, "Material: " + Ustoz.name(entry.getKey()) + " x" + entry.getValue(),
+                        212, row, 0x55FFFF);
+                row += 10;
+            }
             if (hidden > 0) g.drawString(font, "+ yana " + hidden + " xil", 212, row, 0xAAAAAA);
         }
     }

@@ -5,7 +5,9 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -75,18 +77,48 @@ public class Ustoz {
         g.drawString(client.font, "Qadam " + (Build.step + 1) + "/" + Build.project.steps().size(), 4, 4, 0xAAAAAA);
         int y = lines(g, client, want.getBlock().getName().getString(), width, 15, 0xFFFF55);
         y = lines(g, client, "Joyi: " + pos.getX() + " " + pos.getY() + " " + pos.getZ(), width, y, 0xFFFFFF);
+        String parts = parts(want);
+        if (!parts.isEmpty()) y = lines(g, client, parts, width, y, 0x55FFFF);
+        for (String material : s.materials().stream().distinct().toList())
+            y = lines(g, client, "Material: " + name(material), width, y, 0x55FF55);
         String turn = turn(want);
         if (!turn.isEmpty()) y = lines(g, client, turn, width, y, 0xFFFFFF);
         BlockState actual = client.level.getBlockState(pos);
         if (!actual.isAir() && !Build.matches(s, actual))
-            lines(g, client, "XATO: blok yoki yo'nalish noto'g'ri", width, y, 0xFF5555);
+            lines(g, client, actual.is(want.getBlock())
+                    ? "Hali to'g'ri emas: qatlam soni yoki yo'nalishni tekshiring"
+                    : "XATO: boshqa blok qo'yilgan", width, y, 0xFF5555);
+    }
+
+    /** How many layers or small cubes this block needs. */
+    private static String parts(BlockState state) {
+        StringBuilder out = new StringBuilder();
+        int cubes = 0;
+        for (Property<?> property : state.getProperties()) {
+            String name = property.getName();
+            String value = state.getValue(property).toString();
+            if (name.equals("layers")) out.append("Qatlam: ").append(value);
+            else if (name.equals("positive_layers")) out.append("Musbat tomon qatlami: ").append(value).append("  ");
+            else if (name.equals("negative_layers")) out.append("Manfiy tomon qatlami: ").append(value).append("  ");
+            else if ((name.startsWith("top_") || name.startsWith("bottom_")) && value.equals("true")) cubes++;
+        }
+        if (cubes > 0) out.append("Kichik kubiklar: ").append(cubes);
+        return out.toString().trim();
+    }
+
+    static String name(String id) {
+        ResourceLocation key = ResourceLocation.tryParse(id);
+        if (key != null && BuiltInRegistries.BLOCK.containsKey(key))
+            return BuiltInRegistries.BLOCK.get(key).getName().getString();
+        return id + " (mod yo'q)";
     }
 
     private static String turn(BlockState state) {
         StringBuilder out = new StringBuilder();
         for (Property<?> property : state.getProperties()) {
             String name = property.getName();
-            if (name.equals("facing") || name.equals("axis") || name.equals("half") || name.equals("face"))
+            if (name.equals("facing") || name.equals("axis") || name.equals("half") || name.equals("face")
+                    || name.equals("type") || name.equals("side") || name.equals("open"))
                 out.append(name).append(": ").append(state.getValue(property).toString().toLowerCase()).append("  ");
         }
         return out.toString().trim();

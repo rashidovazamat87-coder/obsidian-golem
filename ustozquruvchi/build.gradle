@@ -2,7 +2,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.78'
 }
-version = '0.2.0'
+version = '0.2.1'
 group = 'uz.azamat'
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {

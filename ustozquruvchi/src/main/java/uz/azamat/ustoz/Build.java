@@ -20,7 +20,10 @@ import java.util.Set;
 public final class Build {
     /** Only these have to match; power, water and the like are ignored. */
     private static final Set<String> CHECKED = Set.of("facing", "axis", "half", "face", "type",
-            "horizontal_facing", "horizontal_axis", "vertical_direction", "axis_along_first");
+            "horizontal_facing", "horizontal_axis", "vertical_direction", "axis_along_first",
+            "layers", "positive_layers", "negative_layers", "side", "open",
+            "top_northeast", "top_northwest", "top_southeast", "top_southwest",
+            "bottom_northeast", "bottom_northwest", "bottom_southeast", "bottom_southwest");
 
     static Projects.Project project;
     static BlockPos anchor = BlockPos.ZERO;

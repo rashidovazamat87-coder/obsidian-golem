@@ -83,12 +83,31 @@ public final class Projects {
             if (index < 0 || index >= states.size()) continue;
             BlockState state = states.get(index);
             if (state.isAir() || state.is(Blocks.STRUCTURE_VOID)) continue;
-            steps.add(new Step(new BlockPos(pos.getInt(0), pos.getInt(1), pos.getInt(2)), state));
+            steps.add(new Step(new BlockPos(pos.getInt(0), pos.getInt(1), pos.getInt(2)), state,
+                    materials(block.getCompound("nbt"))));
         }
         if (steps.isEmpty()) throw new IOException("Bu o'yinda bor blok topilmadi");
         if (steps.size() > LIMIT) throw new IOException("Sxema juda katta: " + steps.size() + " blok");
         sort(steps);
         return new Project(id, steps, missing);
+    }
+
+    /** Create keeps one "Material"; Copycats+ multi blocks keep one per part in "material_data". */
+    private static List<String> materials(CompoundTag nbt) {
+        List<String> out = new ArrayList<>();
+        add(out, nbt.getCompound("Material"));
+        CompoundTag parts = nbt.getCompound("material_data");
+        for (String key : parts.getAllKeys()) {
+            CompoundTag part = parts.getCompound(key);
+            // Unused parts still have an entry with the blank base skin
+            add(out, part.getCompound("material"));
+        }
+        return out;
+    }
+
+    private static void add(List<String> out, CompoundTag material) {
+        String name = material.getString("Name");
+        if (!name.isEmpty() && !name.equals("create:copycat_base")) out.add(name);
     }
 
     /** Bottom layer first, then row by row. */

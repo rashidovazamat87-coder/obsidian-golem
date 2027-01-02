@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="ustozquruvchi"
-version="0.2.0"
+version="0.2.1"
 displayName="Ustoz Quruvchi"
 authors="Azamat (with Claude)"
 description="Qurishni qadam-baqadam o'rgatadigan mod (.nbt sxemalar)."
