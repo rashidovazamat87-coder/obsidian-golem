@@ -100,6 +100,7 @@ public final class Screens {
         private final BlockPos start;
         private EditBox x, y, z;
         private String error = "";
+        private boolean sure;
 
         Place(BlockPos looked) {
             super("Joylashtirish");
@@ -116,9 +117,10 @@ public final class Screens {
 
         @Override
         protected void init() {
-            x = box(10, start.getX());
-            y = box(76, start.getY());
-            z = box(142, start.getZ());
+            BlockPos shown = Build.locked ? Build.anchor : start;
+            x = box(10, shown.getX());
+            y = box(76, shown.getY());
+            z = box(142, shown.getZ());
             int row = 40;
             addRenderableWidget(button(10, row, 194, "Burish 90°", () -> {
                 Build.rotation = Build.rotation.getRotated(Rotation.CLOCKWISE_90);
@@ -143,6 +145,28 @@ public final class Screens {
                 Build.wholeDesign = !Build.wholeDesign;
                 rebuildWidgets();
             }));
+            addRenderableWidget(button(10, row += 22, 194,
+                    sure ? "Ha, shu yerga qur!" : "O'zi qursin", () -> {
+                try {
+                    Build.anchor = new BlockPos(Integer.parseInt(x.getValue().trim()),
+                            Integer.parseInt(y.getValue().trim()), Integer.parseInt(z.getValue().trim()));
+                } catch (NumberFormatException e) {
+                    error = "Koordinata faqat butun son bo'lsin";
+                    return;
+                }
+                Build.locked = true;
+                Build.save();
+                // Second tap confirms: it replaces whatever stands there
+                if (!sure) {
+                    sure = true;
+                    error = "Joydagi bloklar almashadi. Yana bosing.";
+                    rebuildWidgets();
+                    return;
+                }
+                String problem = Auto.build(minecraft);
+                if (problem == null) onClose();
+                else error = problem;
+            }));
             addRenderableWidget(button(10, row += 22, 194, "Namunani o'chirish", () -> {
                 Build.project = null;
                 Build.locked = false;
@@ -156,7 +180,7 @@ public final class Screens {
             super.render(g, mx, my, delta);
             if (Build.project == null) return;
             g.drawString(font, "X            Y            Z", 10, 7, 0xFFFFFF);
-            g.drawString(font, error, 10, 152, 0xFF5555);
+            g.drawString(font, error, 10, 174, 0xFF5555);
 
             Map<Block, Integer> count = new LinkedHashMap<>();
             for (Step s : Build.project.steps()) count.merge(s.state().getBlock(), 1, Integer::sum);
